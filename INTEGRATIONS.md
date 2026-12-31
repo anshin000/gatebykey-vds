@@ -34,7 +34,8 @@ Use the same OS user and home directory to add integrations. The client automati
 
 | Provider ID | Supported operation | Configuration |
 | --- | --- | --- |
-| `openai`, `minimax`, `zai`, `deepseek`, `arliai` | Plain-text chat completions | One fixed model, up to 4,096 output tokens |
+| `openai`, `gemini`, `xai`, `mistral`, `groq`, `minimax`, `zai`, `deepseek`, `arliai` | Plain-text chat completions | One model per binding, with a requested output limit of up to 4,096 tokens |
+| `anthropic` | Plain-text Claude chat via the native Messages API | One model per binding. Put system messages at the start of the conversation. |
 | `stripe` | One-time Checkout Session | Card checkout |
 | `betatransfer` | Payment link via merchant.betatransfer.io | API key and API secret, payment system |
 | `onecapital` | Order with payment link | Customer details required |
@@ -52,6 +53,9 @@ This is the reviewed [catalog](https://github.com/anshin000/gatebykey-providers/
 ```sh
 python -IB "$gbk/catalog.py" register deepseek --model deepseek-chat --max-tokens 256
 python -IB "$gbk/catalog.py" check deepseek
+
+python -IB "$gbk/catalog.py" register anthropic --model "$CLAUDE_MODEL" --max-tokens 256
+python -IB "$gbk/catalog.py" check anthropic
 
 python -IB "$gbk/catalog.py" register stripe --currency EUR --max-minor 5000 \
   --success-url https://shop.example/ok --cancel-url https://shop.example/cancel \

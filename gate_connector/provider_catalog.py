@@ -8,8 +8,8 @@ from .provider_data import DATA, SHA256
 
 CHAT = "chat-v1"
 DEFAULTS = {"media":"contentgenerator", "chat": "openai", "stripe.checkout": "stripe", "betatransfer.checkout": "betatransfer"}
-# A catalog update alone must never redirect an existing credential.
-PINS = {
+# Snapshots used for existing signed imports keep their original required entries.
+BASE_PINS = {
     "arliai": ("chat-v1", "api.arliai.com", "/v1/chat/completions"),
     "betatransfer": ("betatransfer-checkout-v1", None, "/api/payment"),
     "contentgenerator": ("generation-v1", "contentgenerator.aigirlfactory.com", "/api/gf/generation-api/v1"),
@@ -20,6 +20,14 @@ PINS = {
     "openai": ("chat-v1", "api.openai.com", "/v1/chat/completions"),
     "stripe": ("stripe-checkout-v1", "api.stripe.com", "/v1/checkout/sessions"),
     "zai": ("chat-v1", "api.z.ai", "/api/coding/paas/v4/chat/completions"),
+}
+PINS = {
+    **BASE_PINS,
+    "anthropic": ("anthropic-messages-v1", "api.anthropic.com", "/v1/messages"),
+    "gemini": ("chat-v1", "generativelanguage.googleapis.com", "/v1beta/openai/chat/completions"),
+    "groq": ("chat-v1", "api.groq.com", "/openai/v1/chat/completions"),
+    "mistral": ("chat-v1", "api.mistral.ai", "/v1/chat/completions"),
+    "xai": ("chat-v1", "api.x.ai", "/v1/chat/completions"),
 }
 LIMIT = 65536
 RESERVED = {host for _, host, _ in PINS.values()} | {"checkout.stripe.com", "merchant.betatransfer.io"}
@@ -82,7 +90,7 @@ def load(raw, expected):
         result[item["id"]] = MappingProxyType(item)
         hosts.add(item["host"])
         names.add(item["name"].lower())
-    _check(PINS.keys() <= result.keys() and list(result) == sorted(result))
+    _check(BASE_PINS.keys() <= result.keys() and list(result) == sorted(result))
     return MappingProxyType(result)
 
 
