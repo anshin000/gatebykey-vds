@@ -14,7 +14,8 @@ Choose [OpenAI WIF](WIF.md) to use your own OpenAI project without storing a pro
   <a href="PROMPTS.md"><strong>Copy a prompt · Промпты</strong></a> &nbsp; · &nbsp;
   <a href="examples/agent-policy/README.md">Offline MCP demo</a> &nbsp; · &nbsp;
   <a href="INSTALL.md">Install</a> &nbsp; · &nbsp;
-  <a href="https://github.com/anshin000/gatebykey-providers"><strong>GateByKey Providers →</strong></a>
+  <a href="https://github.com/anshin000/gatebykey-providers"><strong>GateByKey Providers →</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/anshin000/gatebykey-providers/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22%20no%3Aassignee%20-linked%3Apr"><strong>First issues in Providers</strong></a>
 </p>
 
 <p align="center">
