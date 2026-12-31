@@ -12,3 +12,9 @@ clawhub skill publish ./skills/gatebykey-check --dry-run
 ```
 
 The maintainer can sign in with `clawhub login` if prompted. After reviewing the preview, omit `--dry-run` to publish under the maintainer account. Check the listing's version and source with `clawhub skill inspect gatebykey-check`.
+
+## Verification
+
+ClawHub CLI 0.28.3 resolved this single-file package as `gatebykey-check@1.0.0` in a dry run.
+
+OpenClaw 2026.12.15 loaded the workspace skill in two fresh profiles on Linux. It listed the skill as eligible and user-invocable. A loopback model fixture opened the skill and invoked the plan through OpenClaw’s exec tool. The fixed-model app returned `supported` with one file and one call. The streaming app returned `review_required` with `unsupported_chat_or_key_use`. SHA-256 snapshots of both application trees, including synthetic `.env` files, matched before and after the runs. The test did not require a live model, provider credentials or GateByKey registration.
