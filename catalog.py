@@ -31,7 +31,7 @@ def catalog():
     content = ast.literal_eval(node.body[-1].value)
     need(
         hashlib.sha256(content).hexdigest()
-        == "04c3e3bae4fa8c017c2b52a64070c052a5456a27322572e606a9d976bf1cde45",
+        == "42018b3c1e47df5627b0a25251ac9a9a83d0f3f1d5f532f591368254e11719c5",
         "catalog_changed",
     )
     return {p["id"]: p for p in json.loads(content)["providers"]}
@@ -104,7 +104,7 @@ def profile(args):
             "approval_and_credit_limits_required",
         )
         policy = dict(models=models, limit=limit, daily=daily, approver=approver)
-    elif record["protocol"] == "chat-v1":
+    elif record["protocol"] in ("chat-v1", "anthropic-messages-v1"):
         need(
             args.model
             and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9/_.:-]{0,117}", args.model)

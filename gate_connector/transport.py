@@ -156,6 +156,44 @@ def checkout_url(plan, reply, origin=None):
     return {"checkout_url": target}
 
 
+def anthropic_messages(fields):
+    instructions = []
+    messages = []
+    for msg in fields["messages"]:
+        if msg["role"] == "system":
+            require(not messages)
+            instructions.append({"type": "text", "text": msg["content"]})
+        else:
+            messages.append(msg)
+    require(messages and messages[0]["role"] == "user")
+    request = {**fields, "messages": messages}
+    if instructions:
+        request["system"] = instructions
+    return request
+
+
+def anthropic_text(reply):
+    require(reply["type"] == "message" and reply["role"] == "assistant")
+    blocks = reply["content"]
+    require(type(blocks) is list)
+    text = []
+    for block in blocks:
+        require(type(block) is dict)
+        if block.get("type") == "text":
+            require(type(block.get("text")) is str)
+            text.append(block["text"])
+        else:
+            require(block.get("type") in ("thinking", "redacted_thinking"))
+    require(bool(text))
+    return {
+        "choices": [{"message": {"role": "assistant", "content": "".join(text)}}],
+        "usage": {
+            "prompt_tokens": reply["usage"]["input_tokens"],
+            "completion_tokens": reply["usage"]["output_tokens"],
+        },
+    }
+
+
 def send(code, model, maximum, keys, policy, body, ref, deadline, post):
     from gate_connector.policy import _chat, project_response
     from gate_connector.secure import encode
@@ -164,11 +202,15 @@ def send(code, model, maximum, keys, policy, body, ref, deadline, post):
     if plan["kind"] == "chat":
         fields = _chat(encode(body).decode(), dict(models=[model], max_tokens=maximum))
         fields[plan["token_field"]] = fields.pop("max_tokens")
+        if plan.get("format") == "anthropic-messages":
+            fields = anthropic_messages(fields)
     else:
         require(plan["kind"] == "checkout")
         fields = render(plan, policy, body, ref)
     path, headers, raw, blocked = authorize(plan, keys, ref, fields, plan["path"])
     reply = post(plan["host"], path, headers, raw, deadline)
+    if plan.get("format") == "anthropic-messages":
+        reply = anthropic_text(reply)
     output = (
         project_response("chat", reply, {})
         if plan["kind"] == "chat"
