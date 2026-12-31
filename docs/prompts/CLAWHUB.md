@@ -11,7 +11,7 @@ clawhub -V
 clawhub skill publish ./skills/gatebykey-check --dry-run
 ```
 
-The maintainer can sign in with `clawhub login` if prompted. After reviewing the preview, omit `--dry-run` to publish under the maintainer account. Check the listing's version and source with `clawhub skill inspect gatebykey-check`.
+The maintainer can sign in with `clawhub login` if prompted. After reviewing the preview, omit `--dry-run` to publish under the maintainer account. Check the published version and source with `clawhub inspect @PUBLISHER/gatebykey-check --version 1.0.0 --json`, replacing `PUBLISHER` with the listing owner.
 
 ## Verification
 
