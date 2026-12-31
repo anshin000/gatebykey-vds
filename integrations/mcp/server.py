@@ -293,7 +293,10 @@ async def serve(bridge):
 
     @server.call_tool(validate_input=False)
     async def call(name, arguments):
-        result = await bridge.invoke(name, arguments)
+        if bridge is None:
+            result = {"status": "configuration_error"}
+        else:
+            result = await bridge.invoke(name, arguments)
         return types.CallToolResult(
             content=[types.TextContent(type="text", text=json.dumps(result, ensure_ascii=False))],
             isError=result["status"] != "completed")
@@ -319,20 +322,30 @@ def client_config(client, home, sdk):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--home", required=True, type=Path, help="Absolute path to the private application directory")
-    parser.add_argument("--sdk", required=True, type=Path, help="Absolute path to the extracted dashboard SDK")
+    parser.add_argument("--home", type=Path, help="Absolute path to the private application directory")
+    parser.add_argument("--sdk", type=Path, help="Absolute path to the extracted dashboard SDK")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--configure", action="store_true")
+    mode.add_argument("--metadata-only", action="store_true",
+                      help="Serve the MCP schema without a binding or SDK. Tool calls return a configuration error.")
     mode.add_argument("--client", choices=("claude", "codex", "openclaw"),
                       help="Print a client configuration fragment without any credentials")
     parser.add_argument("--node", help="Independently verified VDS public key")
     parser.add_argument("--model")
     parser.add_argument("--max-tokens", type=int, default=128)
     args = parser.parse_args()
+    if args.metadata_only:
+        if args.home is not None or args.sdk is not None:
+            parser.error("--metadata-only cannot be combined with --home or --sdk")
+    elif args.home is None or args.sdk is None:
+        parser.error("--home and --sdk are required")
     logging.disable(logging.CRITICAL)
     os.umask(0o077)
     try:
+        if args.metadata_only:
+            asyncio.run(serve(None))
+            return
         require(args.home.is_absolute() and args.sdk.is_absolute())
         if args.client:
             print(client_config(args.client, args.home, args.sdk))

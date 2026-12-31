@@ -1,0 +1,8 @@
+**
+!LICENSE
+!gate_connector/
+!gate_connector/requirements-selfhost.txt
+!integrations/
+!integrations/mcp/
+!integrations/mcp/requirements.txt
+!integrations/mcp/server.py

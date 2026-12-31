@@ -113,3 +113,24 @@ The bridge rejects prompts containing the configured project token or common key
 Run the offline contract tests in the bridge environment with `python -B -m unittest discover -s integrations/mcp -v` from the repository root. CI uses a stub SDK for these tests and the public connector fixture for the [offline demo](../../examples/agent-policy/README.md).
 
 A separate integration check used Claude Code 2.1.96, Codex CLI 0.159.0-alpha.12.1 and OpenClaw 2026.12.24 in isolated Windows profiles. The installed clients called the tool through the dashboard SDK, the HTTPS relay and a local instance of the public node. Codex used its app-server tool API. Claude Code and OpenClaw used deterministic model fixtures to request the tool and consume its reply. The downstream provider was simulated. The test exercised signed chat, model denial, quota enforcement and revocation without paid inference.
+
+## Docker and catalog inspection
+
+Build from the root of the VDS checkout. The default container command serves the same MCP schema over stdio in metadata mode. A catalog such as Glama can initialize the server and list `gatebykey_chat` without a project, SDK or credentials. Calls in this mode return `configuration_error` and send no request. The image has no listening port and runs as an unprivileged user.
+
+```sh
+docker build -t gatebykey-mcp .
+docker run --rm -i --network=none --read-only gatebykey-mcp
+```
+
+For regular use from a Linux application host, run the setup above to prepare the private application directory and verify the dashboard SDK. Configure the MCP client to launch the following command and use the Linux user's own numeric ID so the bridge can enforce ownership and permissions on its private files. The app directory must have mode `0700` and its private files must have mode `0600`. Keep both mounts read-only.
+
+```sh
+docker run --rm -i --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+  --user "$(id -u):$(id -g)" \
+  --mount "type=bind,source=$APP,target=/app,readonly" \
+  --mount "type=bind,source=$SDK,target=/sdk,readonly" \
+  gatebykey-mcp --home /app --sdk /sdk
+```
+
+Use the metadata mode for a catalog check. Keep SDK mounts, application keys and project bindings on the application host.

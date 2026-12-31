@@ -1,6 +1,7 @@
 """Offline contract tests. Only synthetic configuration and a fake SDK boundary."""
 import json
 from pathlib import Path
+import sys
 import tempfile
 import tomllib
 from types import SimpleNamespace
@@ -9,6 +10,25 @@ from unittest.mock import Mock, patch
 from uuid import uuid4
 
 import server
+
+
+class TestMetadataMode(unittest.IsolatedAsyncioTestCase):
+    async def test_stdio_lists_production_schema_and_refuses_calls_without_a_binding(self):
+        from mcp import ClientSession, StdioServerParameters
+        from mcp.client.stdio import stdio_client
+
+        params = StdioServerParameters(
+            command=sys.executable,
+            args=["-IB", server.__file__, "--metadata-only"],
+        )
+        async with stdio_client(params) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                tools = (await session.list_tools()).tools
+                self.assertEqual([(t.name, t.inputSchema) for t in tools], [(server.TOOL, server.SCHEMA)])
+                result = await session.call_tool(server.TOOL, {"prompt": "Synthetic catalog check"})
+                self.assertTrue(result.isError)
+                self.assertEqual(json.loads(result.content[0].text), {"status": "configuration_error"})
 
 
 class TestTool(unittest.IsolatedAsyncioTestCase):
