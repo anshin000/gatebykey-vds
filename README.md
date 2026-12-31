@@ -40,6 +40,14 @@ Choose [OpenAI WIF](WIF.md) to use your own OpenAI project without storing a pro
 
 **What if the relay, your application or the VDS is compromised?** [Compare the risks and controls](FAQ.md#security) · [Ask a question](https://github.com/anshin000/gatebykey-vds/issues/new?template=question.yml) · [Contribute an answer](CONTRIBUTING.md#community-qa). [Report suspected vulnerabilities privately](https://github.com/anshin000/gatebykey-vds/security/advisories/new).
 
+## Private in production
+
+Choose Private on your own VDS when your application uses non-streaming text chat and needs a separate, revocable grant for each project. Verify the node key independently. The provider key stays on your VDS, and the hosted relay delivers encrypted chat. Test denial and revocation, full-response latency and the effect of a relay outage against your workload. [Trust boundaries](https://gatebykey.com/security/#own-vds) · [Chat format](https://gatebykey.com/docs/#input)
+
+Before the public launch, Enchant recorded **118,106 successful API Gate requests across 15 production projects in 30 days**. The figure comes from the studio’s internal API Gate logs and covers the underlying service used in studio projects. [Production history](https://gatebykey.com/security/#public-launch) · [Enchant case study](https://www.enchantstartup.com/gatebykey)
+
+In a separate recovery drill, an existing connector received its first encrypted chat reply via Finland **3.4 seconds** after the stop command at the French test relay. The drill used a dedicated test domain and a simulated model. The hosted relay has a primary site, automatic production failover is on the roadmap, and there is no published uptime SLA. [Recovery drill](https://gatebykey.com/security/#recovery-drill) · [Availability and backups](https://gatebykey.com/security/#availability)
+
 ## Choose a connection
 
 | What you want to do | Start here | What you need |
