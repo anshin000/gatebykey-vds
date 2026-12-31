@@ -225,7 +225,31 @@ python -m unittest discover -s tests -v
 bash setup.sh --plan
 ```
 
-The tests use disposable identities and simulated providers. `--plan` prints the installation steps. To inspect the exact files the installer would place on the server, run `bash setup.sh --stage ./preview` with a new directory. Neither command starts a service or changes your firewall.
+The tests use disposable identities and simulated providers. `--plan` prints the installation steps.
+
+### Inspect a staged install without root
+
+From the repository root on Linux, use a new destination each time. The parent
+directory exists, but `--stage` creates `preview` itself and refuses to reuse it.
+
+```sh
+preview="$(mktemp -d)/preview"
+bash setup.sh --stage "$preview"
+ls "$preview/etc/systemd/system"
+cat "$preview/etc/systemd/system/gatebykey.service"
+cat "$preview/opt/gatebykey/guard.nft"
+ls "$preview/opt/gatebykey/gate_connector"
+ls -A "$preview/etc/gatebykey"
+```
+
+- Check the service's start command against the packaged node files, including
+  `opt/gatebykey/gate_connector/node.py` and `selfhost.py`. Absolute paths in
+  the unit refer to a future installation. The preview keeps them under `$preview`.
+- Read `opt/gatebykey/guard.nft` as a template. Staging does not load firewall
+  rules, change SSH or start any of the services or timers.
+- Expect the last listing to be empty. Staging does not install dependencies,
+  create a service account, generate a node identity or enroll the node.
+  No live credentials are needed.
 
 **Ready for a test server?** Follow the [Debian 13 installation guide](INSTALL.md). You'll need a dedicated machine, static networking and a recovery console that works without SSH. Confirming lockdown disables SSH.
 
