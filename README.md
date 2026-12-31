@@ -21,6 +21,7 @@ Choose [OpenAI WIF](WIF.md) to use your own OpenAI project without storing a pro
 <p align="center">
   <a href="https://github.com/anshin000/gatebykey-vds/actions/workflows/debian.yml"><img alt="Check node" src="https://github.com/anshin000/gatebykey-vds/actions/workflows/debian.yml/badge.svg?branch=main"></a> &nbsp;
   <a href="https://github.com/anshin000/gatebykey-vds/actions/workflows/mcp.yml"><img alt="Check MCP" src="https://github.com/anshin000/gatebykey-vds/actions/workflows/mcp.yml/badge.svg?branch=main"></a> &nbsp;
+  <a href="https://glama.ai/mcp/servers/anshin000/gatebykey-vds"><img alt="GateByKey Chat on Glama" src="https://glama.ai/mcp/servers/anshin000/gatebykey-vds/badges/score.svg"></a> &nbsp;
   <a href="https://github.com/anshin000/gatebykey-vds/releases">Releases</a> ·
   <a href="LICENSE">Apache 2.0</a> ·
   <a href="FAQ.md">Q&amp;A</a> · <a href="FAQ.ru.md">Вопросы и ответы</a> ·
