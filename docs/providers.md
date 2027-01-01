@@ -1,22 +1,26 @@
 # Choose a provider on your VDS
 
-Main also supports [ContentGenerator](../GENERATION.md) through a sealed, owner-operated exchange. The table below describes the earlier release. Core compiles reviewed transport rules off-node. A worker validates local grants, applies those rules and contacts the pinned provider. Catalog records never supply executable plugins.
+This release also supports [ContentGenerator](../GENERATION.md) through a sealed, owner-operated exchange. The table lists profiles available to the standard Private chat and checkout paths. Core compiles reviewed transport rules off-node. A worker validates local grants, applies those rules and contacts the pinned provider. Catalog records never supply executable plugins.
 
-[GateByKey Providers](https://github.com/anshin000/gatebykey-providers) maintains the public JSON records for the gateway and the VDS. The table links to the records in the [catalog release bundled with VDS 0.3.0-rc.2](https://github.com/anshin000/gatebykey-providers/releases/tag/v0.1.0-rc.2). The connector [checks the destination locally](../gate_connector/provider_catalog.py). A catalog change alone cannot enable a provider.
+[GateByKey Providers](https://github.com/anshin000/gatebykey-providers) maintains the public JSON records for the gateway and the VDS. The table links to the records in the [catalog release bundled with VDS 0.3.0-rc.3](https://github.com/anshin000/gatebykey-providers/releases/tag/v0.1.0-rc.4). The connector [checks the destination locally](../gate_connector/provider_catalog.py). A catalog change alone cannot enable a provider.
 
 Use one account and one independent credential per destination. The application signs the account ID. The relay cannot supply a provider URL or change which account was signed. The connector checks the local policy and the sealed destination binding before it sends a request. New grants also bind limits and other policy fields. Authorize a fresh grant to change them.
 
 | Provider ID | Operation | Approved API origin | Final path |
 | --- | --- | --- | --- |
-| [`openai`](https://github.com/anshin000/gatebykey-providers/blob/v0.1.0-rc.2/llm/openai/provider.json) | chat | https://api.openai.com | /v1/chat/completions |
-| [`arliai`](https://github.com/anshin000/gatebykey-providers/blob/v0.1.0-rc.2/llm/arliai/provider.json) | chat | https://api.arliai.com | /v1/chat/completions |
-| [`deepseek`](https://github.com/anshin000/gatebykey-providers/blob/v0.1.0-rc.2/llm/deepseek/provider.json) | chat | https://api.deepseek.com | /chat/completions |
-| [`minimax`](https://github.com/anshin000/gatebykey-providers/blob/v0.1.0-rc.2/llm/minimax/provider.json) | chat | https://api.minimax.io | /v1/chat/completions |
-| [`zai`](https://github.com/anshin000/gatebykey-providers/blob/v0.1.0-rc.2/llm/zai/provider.json) | chat | https://api.z.ai | /api/coding/paas/v4/chat/completions |
-| [`stripe`](https://github.com/anshin000/gatebykey-providers/blob/v0.1.0-rc.2/payments/stripe/provider.json) | stripe.checkout | https://api.stripe.com | /v1/checkout/sessions |
-| [`betatransfer`](https://github.com/anshin000/gatebykey-providers/blob/v0.1.0-rc.2/payments/betatransfer/provider.json) | betatransfer.checkout | Confirm with your merchant | /api/payment |
+| [`openai`](https://github.com/anshin000/gatebykey-providers/blob/v0.1.0-rc.4/llm/openai/provider.json) | chat | https://api.openai.com | /v1/chat/completions |
+| [`arliai`](https://github.com/anshin000/gatebykey-providers/blob/v0.1.0-rc.4/llm/arliai/provider.json) | chat | https://api.arliai.com | /v1/chat/completions |
+| [`deepseek`](https://github.com/anshin000/gatebykey-providers/blob/v0.1.0-rc.4/llm/deepseek/provider.json) | chat | https://api.deepseek.com | /chat/completions |
+| [`minimax`](https://github.com/anshin000/gatebykey-providers/blob/v0.1.0-rc.4/llm/minimax/provider.json) | chat | https://api.minimax.io | /v1/chat/completions |
+| [`zai`](https://github.com/anshin000/gatebykey-providers/blob/v0.1.0-rc.4/llm/zai/provider.json) | chat | https://api.z.ai | /api/coding/paas/v4/chat/completions |
+| [`gemini`](https://github.com/anshin000/gatebykey-providers/blob/v0.1.0-rc.4/llm/gemini/provider.json) | chat | https://generativelanguage.googleapis.com | /v1beta/openai/chat/completions |
+| [`groq`](https://github.com/anshin000/gatebykey-providers/blob/v0.1.0-rc.4/llm/groq/provider.json) | chat | https://api.groq.com | /openai/v1/chat/completions |
+| [`mistral`](https://github.com/anshin000/gatebykey-providers/blob/v0.1.0-rc.4/llm/mistral/provider.json) | chat | https://api.mistral.ai | /v1/chat/completions |
+| [`xai`](https://github.com/anshin000/gatebykey-providers/blob/v0.1.0-rc.4/llm/xai/provider.json) | chat | https://api.x.ai | /v1/chat/completions |
+| [`stripe`](https://github.com/anshin000/gatebykey-providers/blob/v0.1.0-rc.4/payments/stripe/provider.json) | stripe.checkout | https://api.stripe.com | /v1/checkout/sessions |
+| [`betatransfer`](https://github.com/anshin000/gatebykey-providers/blob/v0.1.0-rc.4/payments/betatransfer/provider.json) | betatransfer.checkout | Confirm with your merchant | /api/payment |
 
-These are text chat and one-time checkout profiles. Use a model that supports the exact message and token fields. Z.ai here uses the coding endpoint. OneCapital and NOWPayments records in the shared catalog do not enable VDS operations. Automatic Free and Connect enrollment remains scoped to OpenAI.
+The connector tests these destinations with simulated responses. Gemini, Groq, Mistral, xAI, ArliAI and DeepSeek are experimental. Anthropic Messages is available through Cloud. A Private chat grant uses the chat completion protocol. Use a model that supports the exact message and token fields. Z.ai here uses the coding endpoint. OneCapital and NOWPayments records in the shared catalog do not enable VDS operations. Automatic Free and Connect enrollment remains scoped to OpenAI.
 
 ## Create a local grant
 

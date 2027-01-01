@@ -9,7 +9,7 @@
 
 **[Cloud Free · connect with Claude Code](INTEGRATIONS.md)** · [Промпт на русском](INTEGRATIONS.md#промпт-для-claude-code)
 
-Use your own provider account without running a server. Cloud supports text chat with OpenAI, MiniMax, Z.ai Coding, DeepSeek and ArliAI, plus one-time payment links with Stripe, BetaTransfer, OneCapital and NOWPayments. [ContentGenerator](GENERATION.md) supports image and video jobs with separate owner approval. Enter your restricted credentials in the local owner window. The client encrypts them before upload. A Cloud worker can decrypt them during authorized operations. Your provider charges you directly.
+Use your own provider account without running a server. Cloud supports text chat with OpenAI, Anthropic Claude, Google Gemini, Groq, Mistral AI, xAI Grok, MiniMax, Z.ai Coding, DeepSeek and ArliAI, plus one-time payment links with Stripe, BetaTransfer, OneCapital and NOWPayments. [ContentGenerator](GENERATION.md) supports image and video jobs with separate owner approval. Enter your restricted credentials in the local owner window. The client encrypts them before upload. A Cloud worker can decrypt them during authorized operations. Your provider charges you directly.
 
 Choose [OpenAI WIF](WIF.md) to use your own OpenAI project without storing a provider key, or [try the simulator](CLOUD.md) without a provider account. The free beta accepts **16 users**. Each user can connect up to ten catalog integrations, plus one WIF project and one simulator. The same local Cloud profile shares one seat and a total of 10 attempts per minute and 5,000 per 24 hours. An idle integration disconnects after 30 days. Existing users can still add integrations when enrollment closes.
 
@@ -57,12 +57,12 @@ In a separate recovery drill, an existing connector received its first encrypted
 | --- | --- | --- |
 | Use your provider credentials without a VDS | [Cloud Free](INTEGRATIONS.md) | Linux desktop, Python 3.12+, Authenticator and a restricted provider credential. |
 | Connect an OpenAI project by federation | [OpenAI WIF](WIF.md) | Project administration and an owner-approved paid probe. |
-| Test a Python integration without a VDS or provider key | [Cloud Free](CLOUD.md) | A test project, a Linux desktop and local confirmation. Use the `main` branch. The [VDS v0.3.0-rc.2 archive](https://github.com/anshin000/gatebykey-vds/releases/tag/v0.3.0-rc.2) predates the simulator. |
+| Test a Python integration without a VDS or provider key | [Cloud Free](CLOUD.md) | A test project, a Linux desktop and local confirmation. Available in v0.3.0-rc.3. |
 | Call one fixed OpenAI model from Python on your own infrastructure | [Free](FREE.md) | Your own VDS, an OpenAI key and a supported Linux project. Machine registration needs no dashboard login. You pay for server and model usage. |
 | Set up the same type of chat on an existing rental or Studio node | [Connect preview](CONNECT.md) | The project owner approves the app in the dashboard and the operator authorizes its profile. A live test call may incur charges. |
 | Set your own chat or one-time checkout policy | [Private setup](https://gatebykey.com/quickstart/#manual-private) | A dashboard account, authenticator, VDS and an approved [provider profile](docs/providers.md). The application SDK comes from the dashboard. |
 
-**Choosing a provider?** The [catalog bundled with this release](https://github.com/anshin000/gatebykey-providers/blob/v0.1.0-rc.2/CATALOG.md) marks ArliAI and DeepSeek as experimental. The [offline profile tests](tests/test_provider_catalog.py) use simulated provider responses.
+**Choosing a provider?** The [catalog bundled with this release](https://github.com/anshin000/gatebykey-providers/blob/v0.1.0-rc.4/CATALOG.md) marks ArliAI, DeepSeek, Google Gemini, Groq, Mistral AI and xAI Grok as experimental. The [offline profile tests](tests/test_provider_catalog.py) use simulated provider responses.
 
 **Adding a tool to a coding agent?** The [MCP bridge](integrations/mcp/README.md) exposes `gatebykey_chat(prompt)` for a configured project. The agent still needs its own model access and can read tool inputs and results. Try the [offline policy demo](examples/agent-policy/README.md) without a provider account.
 
@@ -73,9 +73,9 @@ The open-source connector runs on the VDS. The hosted relay carries encrypted Pr
 | What you want to send | VDS connector | Application SDK and setup |
 | --- | --- | --- |
 | Text prompts | [v0.3.0-rc.2](https://github.com/anshin000/gatebykey-vds/releases/tag/v0.3.0-rc.2) or a compatible later build | Download the Private SDK from the dashboard. Use the [Private setup](https://gatebykey.com/quickstart/#manual-private) and [text example](https://gatebykey.com/docs/#input). |
-| One JPEG or PNG and a question | [`9371af6`](https://github.com/anshin000/gatebykey-vds/commit/9371af653d795fce2670ee556959b8947477f012) or a later build with that change | The Private SDK's sealed `submit` method accepts a structured message. Follow the [image guide](docs/providers.md#analyze-an-image-in-private-chat) to prepare it and approve an OpenAI model on the VDS. |
+| One JPEG or PNG and a question | [v0.3.0-rc.3](https://github.com/anshin000/gatebykey-vds/releases/tag/v0.3.0-rc.3) | The Private SDK's sealed `submit` method accepts a structured message. Follow the [image guide](docs/providers.md#analyze-an-image-in-private-chat) to prepare it and approve an OpenAI model on the VDS. |
 
-Use the [source archive at `9371af6`](https://github.com/anshin000/gatebykey-vds/archive/9371af653d795fce2670ee556959b8947477f012.tar.gz) and [installation instructions](INSTALL.md) for a new image-enabled node. The v0.3.0-rc.2 archive predates image attachments. Each attachment is limited to 20 KiB and 2,048 pixels per side. The current dashboard SDK can send the structured input through `submit`. The downloadable CLI does not yet include `--image`.
+Use the [signed release ZIP](https://github.com/anshin000/gatebykey-vds/releases/tag/v0.3.0-rc.3) for a dedicated Debian 13 node. [Verify the signature](OPERATIONS.md#verify-the-release) before [installation](INSTALL.md). The v0.3.0-rc.2 archive predates image attachments. Each attachment is limited to 20 KiB and 2,048 pixels per side. The current dashboard SDK can send the structured input through `submit`. The downloadable CLI does not yet include `--image`.
 
 ## Integrate with Claude Code
 
