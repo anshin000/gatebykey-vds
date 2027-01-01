@@ -2,6 +2,8 @@
 !/.gitignore
 !/.gitattributes
 !/LICENSE
+!/Dockerfile
+!/.dockerignore
 !/README.md
 !/FAQ.md
 !/FAQ.ru.md
