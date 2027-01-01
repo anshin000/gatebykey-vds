@@ -3,6 +3,7 @@
 from io import BytesIO
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 from types import SimpleNamespace
@@ -25,6 +26,22 @@ reply = chat.chat.completions.create(model="sample", messages=[], max_tokens=8)
 
 
 class RegistrationBoundaries(unittest.TestCase):
+    def test_bootstrap_runs_the_transferred_zip_outside_the_checkout(self):
+        # Use the actual SSH bootstrap protocol and a new HOME. Discarding an
+        # absent binding is a successful local action without systemd or HTTP.
+        bundle = free.archive()
+        request = json.dumps(dict(action="discard", id=uuid4().hex, signer="a" * 64)).encode()
+        with tempfile.TemporaryDirectory() as tmp:
+            result = subprocess.run(
+                [sys.executable, "-IB", "-c", free.BOOT],
+                input=str(len(bundle)).encode() + b"\n" + bundle + request,
+                cwd=tmp, env={"HOME": tmp, "PATH": os.defpath},
+                capture_output=True, timeout=30,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr.decode())
+            self.assertEqual(json.loads(result.stdout), {"removed": True})
+            self.assertEqual(list((Path(tmp) / ".gatebykey/nodes").iterdir()), [])
+
     def test_only_approved_files_travel_to_node(self):
         with ZipFile(BytesIO(free.archive())) as bundle:
             self.assertLess(len(bundle.namelist()), 20)
