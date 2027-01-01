@@ -106,6 +106,7 @@ class CatalogBoundary(unittest.TestCase):
         return secure.verify(public(self.key), "reply", result)["result"]
 
     def test_lost_completion_ack_replays_signed_reply_without_second_dispatch(self):
+        self.addCleanup(os.umask, os.umask(0o077))
         node.write(self.home / "node.key", self.key.encode())
         for code in ("openai", "stripe"):
             with self.subTest(provider=code):
