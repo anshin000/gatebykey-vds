@@ -58,12 +58,12 @@ class CatalogBoundary(unittest.TestCase):
         for value in self.secrets:
             self.assertNotIn(value, self.log.getvalue())
 
-    def enroll(self, code, *, vision=False, **options):
+    def enroll(self, code, *, vision=False, allowed_model="demo", **options):
         record = self.extra if code == "demo" else catalog.CATALOG[code]
         origin = "https://" + (record["host"] or "payments.example.org")
         account = str(uuid4())
         if record["protocol"] == "chat-v1":
-            policy = dict(operation="chat", origin=origin, models=["demo"], max_tokens=16, max_calls=2)
+            policy = dict(operation="chat", origin=origin, models=[allowed_model], max_tokens=16, max_calls=2)
             if vision:
                 policy["vision_models"] = ["demo"]
         else:
@@ -264,6 +264,27 @@ class CatalogBoundary(unittest.TestCase):
                 self.http.sock.getpeername.return_value = (peer, 443)
                 self.assertEqual(self.reply(self.chat(account))["status"], "unknown")
                 self.http.request.assert_not_called()
+
+    def test_arka_text_grant_denies_other_models_and_destinations_before_http(self):
+        account, token, _ = self.enroll("arka", allowed_model="arka-1.3-max")
+        body = dict(model="arka-1.3-max", max_tokens=7,
+                    messages=[dict(role="user", content="synthetic-question")])
+        for invalid in [dict(body, model="other"), dict(body, max_tokens=17)]:
+            self.assertEqual(self.reply(self.chat(account, invalid))["status"], "denied")
+        for change in ({"origin": "https://auth.builditomi.com"},
+                       {"path": "/v1/chat/completions?ref=other"}):
+            packet = self.chat(account, body)
+            packet["job"].update(change)
+            self.assertEqual(self.reply(packet)["status"], "denied")
+        self.https.assert_not_called()
+        self.http.request.assert_not_called()
+        self.assertEqual(self.reply(self.chat(account, body))["status"], "completed")
+        self.http.request.assert_called_once()
+        self.assertEqual(self.https.call_args.args[0], "api.builditomi.com")
+        method, path, raw, headers = self.http.request.call_args.args
+        self.assertEqual((method, path), ("POST", "/v1/chat/completions"))
+        self.assertEqual(json.loads(raw), body)
+        self.assertEqual(headers["Authorization"], "Bearer " + token)
 
     def test_chat_destinations_and_account_isolation(self):
         grants = {name: self.enroll(name) for name in catalog.CHAT_BASES}

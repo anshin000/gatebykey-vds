@@ -23,6 +23,7 @@ BASE_PINS = {
 }
 PINS = {
     **BASE_PINS,
+    "arka": ("chat-v1", "api.builditomi.com", "/v1/chat/completions"),
     "anthropic": ("anthropic-messages-v1", "api.anthropic.com", "/v1/messages"),
     "gemini": ("chat-v1", "generativelanguage.googleapis.com", "/v1beta/openai/chat/completions"),
     "groq": ("chat-v1", "api.groq.com", "/openai/v1/chat/completions"),

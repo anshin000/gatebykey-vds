@@ -62,7 +62,7 @@ In a separate recovery drill, an existing connector received its first encrypted
 | Set up the same type of chat on an existing rental or Studio node | [Connect preview](CONNECT.md) | The project owner approves the app in the dashboard and the operator authorizes its profile. A live test call may incur charges. |
 | Set your own chat or one-time checkout policy | [Private setup](https://gatebykey.com/quickstart/#manual-private) | A dashboard account, authenticator, VDS and an approved [provider profile](docs/providers.md). The application SDK comes from the dashboard. |
 
-**Choosing a provider?** The [catalog bundled with this release](https://github.com/anshin000/gatebykey-providers/blob/v0.1.0-rc.4/CATALOG.md) marks ArliAI, DeepSeek, Google Gemini, Groq, Mistral AI and xAI Grok as experimental. The [offline profile tests](tests/test_provider_catalog.py) use simulated provider responses.
+**Choosing a provider?** Browse the [LLM directory and signup options](https://github.com/anshin000/gatebykey-providers/blob/main/docs/llms.md). ArliAI, DeepSeek, Google Gemini, Groq, Mistral AI and xAI Grok are experimental. This checkout also adds [BuildItOmi Arka 1.3 Max](docs/providers.md#builditomi-arka-13-max) for Private text chat after rc.3. The [offline profile tests](tests/test_provider_catalog.py) use simulated provider responses.
 
 **Adding a tool to a coding agent?** The [MCP bridge](integrations/mcp/README.md) exposes `gatebykey_chat` for a configured project. The agent can send a prompt or check a previous request by ID. It still needs its own model access and can read tool inputs and results. Try the [offline policy demo](examples/agent-policy/README.md) without a provider account.
 
