@@ -4,7 +4,7 @@
 
 To move an existing Python application to GateByKey, use the separate [migration tool](../migrate/README.md). It works from an isolated agent account without the application credentials.
 
-Give an agent one tool, `gatebykey_chat(prompt)`. The agent can ask a configured chat model a question. Your VDS checks the signed request, applies its local limits and uses its provider key. The agent cannot select another endpoint, pass headers, raise the output limit or request a payment through this tool.
+Give an agent one tool, `gatebykey_chat`. It sends a prompt to one configured model or looks up an earlier request by ID. Your VDS checks the signed request, applies its local limits and uses its provider key. The agent cannot select another endpoint, pass headers, raise the output limit or request a payment through this tool.
 
 [Claude Code](#claude-code) · [Codex](#codex) · [OpenClaw](#openclaw) · [Offline demo without an account](../../examples/agent-policy/README.md)
 
@@ -95,21 +95,42 @@ Run `gbk_mcp --client openclaw` and merge the generated `mcp.servers.gatebykey` 
 
 ## First request
 
-Ask the client to call the GateByKey chat tool once with “Reply with OK.” A successful tool result contains `status`, an opaque `request_id` and `text`. Each call can incur a provider charge. The tool exposes one user message with up to 6,000 characters, no streaming, no automatic retry and no payment actions.
+Ask the client to call the GateByKey chat tool once with “Reply with OK.” A successful tool result contains `status`, `request_id` and `text`. Sending a new prompt can incur a provider charge. The tool exposes one user message with up to 6,000 characters.
+
+## Recover after a timeout
+
+Generate a unique ID for the logical intent and save it **before** calling the tool. A prompt alone still works and the bridge assigns an ID, which the agent receives with the result. If the client times out before it receives anything, the ID saved by the agent is what makes lookup possible.
+
+```json
+{"prompt":"Reply with OK.","request_id":"82d83e75d4c84cd392b7b2c4dc89017a"}
+```
+
+Check that same request with just its ID. Lookup only reads the relay result. It cannot queue work or spend a call from the grant. Submitting a prompt again with a used ID returns `already_used` and does not send it to the provider.
+
+```json
+{"request_id":"82d83e75d4c84cd392b7b2c4dc89017a"}
+```
+
+Keep `mcp-requests.sqlite3` in the same private application directory as the binding. The bridge records the sealed request before dispatch so that it can verify a later reply after restart. The journal stores neither prompts in plaintext nor results, provider keys or project tokens. Expired sealed requests are cleared on later submissions. Their IDs stay reserved. The relay can remove the encrypted reply when it expires, usually 90 seconds after submission on the dashboard SDK path. After that, a lookup may return `result_unavailable` with the relay's recorded status instead of a verified reply. Requests sent before this bridge version have no local receipt.
 
 | Status | What to check |
 | --- | --- |
-| `invalid_input` / `busy` | Send a single nonempty prompt, with no extra fields. Let the active request finish first. |
+| `invalid_input` / `busy` | Use a nonempty prompt or a valid request ID. Let the active prompt finish before submitting another. |
 | `configuration_error` | Check file access, pinned identities and the grant. Run the local check again. |
 | `access_refused` | Verify the project key, revocation status and the application's actual egress IP. |
 | `denied` | Compare the app signer, model and token ceiling with the policy on the VDS. |
 | `quota_exhausted` | The node's grant allowance is exhausted. Review the budget with the operator. |
-| `unknown`, `unavailable`, timeout or disconnect | Stop. Check the request ID, provider activity and VDS journal before deciding whether to submit another request. |
+| `already_used` / `conflict` | The ID is already in use. Check it with `request_id` alone. |
+| `pending` | The relay still has the request in its queue or has sent it to the node. Check the same ID again. |
+| `result_unavailable` | Only the relay's recorded status is available. The response includes it as `relay_status`. |
+| `request_not_found` | The current binding has no local receipt for the ID. Check the ID and the original application directory. |
+| `lookup_unavailable` | The lookup failed or the reply could not be verified. The agent can try the same read-only lookup again. |
+| `unknown`, `duplicate_unknown`, `unavailable`, timeout or disconnect | Reconcile the original ID with provider activity and the VDS journal before sending a new intent. |
 
 The bridge rejects prompts containing the configured project token or common key and bearer-token formats. This check is a guard against accidental pastes. It cannot detect every secret, encoded credential or personal detail. Review text before sending it. The selected model provider receives the prompt.
 
 ## Verification
 
-Run the offline contract tests in the bridge environment with `python -B -m unittest discover -s integrations/mcp -v` from the repository root. CI uses a stub SDK for these tests and the public connector fixture for the [offline demo](../../examples/agent-policy/README.md).
+Run the offline contract tests in the bridge environment with `python -B -m unittest discover -s integrations/mcp -v` from the repository root. The tests cover timeouts, concurrent reuse of an ID and recovery after restarting the bridge. CI uses a stub SDK for these tests and the public connector fixture for the [offline demo](../../examples/agent-policy/README.md).
 
 A separate integration check used Claude Code 2.1.96, Codex CLI 0.159.0-alpha.12.1 and OpenClaw 2026.12.24 in isolated Windows profiles. The installed clients called the tool through the dashboard SDK, the HTTPS relay and a local instance of the public node. Codex used its app-server tool API. Claude Code and OpenClaw used deterministic model fixtures to request the tool and consume its reply. The downstream provider was simulated. The test exercised signed chat, model denial, quota enforcement and revocation without paid inference.
