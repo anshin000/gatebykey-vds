@@ -2,12 +2,13 @@
 
 This release also supports [ContentGenerator](../GENERATION.md) through a sealed, owner-operated exchange. The table lists profiles available to the standard Private chat and checkout paths. Core compiles reviewed transport rules off-node. A worker validates local grants, applies those rules and contacts the pinned provider. Catalog records never supply executable plugins.
 
-[GateByKey Providers](https://github.com/anshin000/gatebykey-providers) maintains the public JSON records for the gateway and the VDS. The table links to the records in the [catalog release bundled with VDS 0.3.0-rc.3](https://github.com/anshin000/gatebykey-providers/releases/tag/v0.1.0-rc.4). The connector [checks the destination locally](../gate_connector/provider_catalog.py). A catalog change alone cannot enable a provider.
+[GateByKey Providers](https://github.com/anshin000/gatebykey-providers) maintains the public JSON records for the gateway and the VDS. This checkout includes the [rc.5 catalog snapshot](https://github.com/anshin000/gatebykey-providers/blob/1a07fffdd87f6ae42f51a4f1af92b1237cc340a0/CATALOG.md). The earlier [VDS rc.3 bundle](https://github.com/anshin000/gatebykey-vds/blob/v0.3.0-rc.3/docs/providers.md) predates Arka. The connector [checks the destination locally](../gate_connector/provider_catalog.py). A catalog change alone cannot enable a provider.
 
 Use one account and one independent credential per destination. The application signs the account ID. The relay cannot supply a provider URL or change which account was signed. The connector checks the local policy and the sealed destination binding before it sends a request. New grants also bind limits and other policy fields. Authorize a fresh grant to change them.
 
 | Provider ID | Operation | Approved API origin | Final path |
 | --- | --- | --- | --- |
+| [`arka`](https://github.com/anshin000/gatebykey-providers/blob/1a07fffdd87f6ae42f51a4f1af92b1237cc340a0/llm/arka/provider.json) | chat | https://api.builditomi.com | /v1/chat/completions |
 | [`openai`](https://github.com/anshin000/gatebykey-providers/blob/v0.1.0-rc.4/llm/openai/provider.json) | chat | https://api.openai.com | /v1/chat/completions |
 | [`arliai`](https://github.com/anshin000/gatebykey-providers/blob/v0.1.0-rc.4/llm/arliai/provider.json) | chat | https://api.arliai.com | /v1/chat/completions |
 | [`deepseek`](https://github.com/anshin000/gatebykey-providers/blob/v0.1.0-rc.4/llm/deepseek/provider.json) | chat | https://api.deepseek.com | /chat/completions |
@@ -21,6 +22,12 @@ Use one account and one independent credential per destination. The application 
 | [`betatransfer`](https://github.com/anshin000/gatebykey-providers/blob/v0.1.0-rc.4/payments/betatransfer/provider.json) | betatransfer.checkout | Confirm with your merchant | /api/payment |
 
 The connector tests these destinations with simulated responses. Gemini, Groq, Mistral, xAI, ArliAI and DeepSeek are experimental. Anthropic Messages is available through Cloud. A Private chat grant uses the chat completion protocol. Use a model that supports the exact message and token fields. Z.ai here uses the coding endpoint. OneCapital and NOWPayments records in the shared catalog do not enable VDS operations. Automatic Free and Connect enrollment remains scoped to OpenAI.
+
+## BuildItOmi Arka 1.3 Max
+
+The experimental Arka profile uses the existing OpenAI-compatible text adapter. Install a reviewed build containing the `arka` profile on the node first. Follow the [provider documentation](https://arka.builditomi.com/docs) to obtain a separate credential. Start from the chat example and set `provider` to `arka`, `origin` to `https://api.builditomi.com` and `models` to `["arka-1.3-max"]`. Set local `max_tokens` and `max_calls` limits. Approve only that origin on the VDS. Use a new account and grant, including if you previously imported a custom profile under this ID.
+
+The connector supplies the path and forwards the approved `max_tokens` limit. This profile covers non-streaming text. The model's native media capabilities are outside this grant.
 
 ## Create a local grant
 
