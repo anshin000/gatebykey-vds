@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from contextlib import closing, redirect_stderr
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from uuid import uuid4
 
 from nacl.signing import SigningKey
@@ -122,6 +122,15 @@ class Lifecycle(unittest.TestCase):
         ledger.reconcile(self.db, self.job["account"], "order1", "not-created", b"verified")
         self.assertFalse(ledger.report(self.db))
         self.assertEqual(self.reserve(id="order2"), "quota_exhausted")
+
+    def test_long_poll_only_backs_off_for_fast_empty_responses(self):
+        sleeps = []
+        with patch.object(node, "tick", side_effect=[False, False, True, ValueError()]) as tick, \
+                patch.object(selfhost.time, "monotonic", side_effect=[0, .1, 4, 14, 15, 16]), \
+                self.assertRaises(ValueError):
+            selfhost.serve(self.home, sleep=sleeps.append)
+        self.assertEqual(sleeps, [3])
+        self.assertTrue(all(call.kwargs == {"wait": 10} for call in tick.call_args_list))
 
     def test_retry_backoff_only_for_transient_poll_errors(self):
         poll = Mock(side_effect=[TimeoutError("private")] * 8 +

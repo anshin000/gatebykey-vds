@@ -174,7 +174,8 @@ def _loop(home, poll, sleep, marker):
     while True:
         process_inbox(home)
         try:
-            busy = (poll or node.tick)(home)
+            started = time.monotonic()
+            busy = poll(home) if poll else node.tick(home, wait=10)
         except (node.RelayFailure, TimeoutError) as exc:
             marker.unlink(missing_ok=True)
             code = str(exc) if isinstance(exc, node.RelayFailure) else "relay_timeout"
@@ -190,7 +191,9 @@ def _loop(home, poll, sleep, marker):
         if failed:
             event("relay_recovered")
         delay, failed = 3, False
-        if not busy:
+        # An older relay or a full waiting pool returns immediately. Keep the
+        # previous idle backoff in that case, without adding it after a long wait.
+        if not busy and time.monotonic() - started < 3:
             sleep(3)
 
 
