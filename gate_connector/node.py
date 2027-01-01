@@ -148,7 +148,8 @@ def deliver(packet, config, key):
         return reply
 
 
-def tick(home, transport=call):
+def tick(home, transport=call, *, wait=0):
+    require(type(wait) is int and 0 <= wait <= 10)
     config = base_config(home)
     key = private(home / "node.key")
     require(config["node"] == key.verify_key.encode().hex())
@@ -160,7 +161,7 @@ def tick(home, transport=call):
     def post(action, **payload):
         msg = {"project": config["project"], "counter": time.time_ns(), **payload}
         return transport(config["url"], action, sign(key, action, msg))
-    response = post("pull")
+    response = post("pull", **({"wait": wait} if wait else {}))
     require("profile" not in response or response["profile"] is None)
     if response.get("packet"):
         reply = deliver(response["packet"], config, key)

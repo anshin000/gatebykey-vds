@@ -105,6 +105,33 @@ class CatalogBoundary(unittest.TestCase):
             self.assertNotIn(marker, json.dumps([packet, result]))
         return secure.verify(public(self.key), "reply", result)["result"]
 
+    def test_signed_wait_is_opt_in_and_revocation_during_wait_blocks_dispatch(self):
+        self.addCleanup(os.umask, os.umask(0o077))
+        node.write(self.home / "node.key", self.key.encode())
+        account, *_ = self.enroll("openai")
+        packet = self.chat(account)
+        seen = []
+
+        def relay(url, action, signed):
+            data = secure.verify(public(self.key), action, signed)
+            if action == "complete":
+                result = secure.verify(public(self.key), "reply", data["reply"])
+                self.assertEqual(result["result"]["status"], "denied")
+                return {}
+            seen.append(data.get("wait"))
+            if "wait" not in data:
+                return {"packet": None}
+            (self.home / (account + ".box")).unlink()
+            return {"packet": packet, "ref": packet["job"]["id"]}
+
+        self.assertFalse(node.tick(self.home, relay))
+        for invalid in (-1, 11, 1.1, True):
+            with self.assertRaises(ValueError):
+                node.tick(self.home, relay, wait=invalid)
+        self.assertTrue(node.tick(self.home, relay, wait=10))
+        self.assertEqual(seen, [None, 10])
+        self.https.assert_not_called()
+
     def test_lost_completion_ack_replays_signed_reply_without_second_dispatch(self):
         self.addCleanup(os.umask, os.umask(0o077))
         node.write(self.home / "node.key", self.key.encode())

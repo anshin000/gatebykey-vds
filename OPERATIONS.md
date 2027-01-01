@@ -1,5 +1,11 @@
 # Operating a dedicated node
 
+## Waiting for requests
+
+The `run` service signs a pull with up to 10 seconds of waiting time. An idle relay can answer as soon as a job arrives. The outbound HTTPS request uses the existing timeout and requires no inbound port. The `once` command still asks for immediately available work and exits. The local `check` command does not contact the relay.
+
+An older relay or a busy waiting pool may answer immediately with an empty queue. The service then sleeps for three seconds. A full wait incurs no extra idle sleep. Transient transport failures keep the existing retry backoff. A pull timeout never authorizes a second provider call. If the result is uncertain, check the journal before taking action.
+
 Run host commands from a tested recovery console as root. Use protected local storage. Never paste secrets into shell arguments, issue reports or remote logs. Test with synthetic data before enrolling real accounts.
 
 ## Verify the release
