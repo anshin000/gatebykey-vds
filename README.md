@@ -64,7 +64,7 @@ In a separate recovery drill, an existing connector received its first encrypted
 
 **Choosing a provider?** The [catalog bundled with this release](https://github.com/anshin000/gatebykey-providers/blob/v0.1.0-rc.4/CATALOG.md) marks ArliAI, DeepSeek, Google Gemini, Groq, Mistral AI and xAI Grok as experimental. The [offline profile tests](tests/test_provider_catalog.py) use simulated provider responses.
 
-**Adding a tool to a coding agent?** The [MCP bridge](integrations/mcp/README.md) exposes `gatebykey_chat(prompt)` for a configured project. The agent still needs its own model access and can read tool inputs and results. Try the [offline policy demo](examples/agent-policy/README.md) without a provider account.
+**Adding a tool to a coding agent?** The [MCP bridge](integrations/mcp/README.md) exposes `gatebykey_chat` for a configured project. The agent can send a prompt or check a previous request by ID. It still needs its own model access and can read tool inputs and results. Try the [offline policy demo](examples/agent-policy/README.md) without a provider account.
 
 The open-source connector runs on the VDS. The hosted relay carries encrypted Private chat and sees routing metadata. The model provider processes readable text and, with an image-enabled grant, the image. Checkout uses signed order data. Use the Private SDK to encrypt chats. The documented chat formats return one complete text answer without streaming or model tool calls. Call and output-token limits do not guarantee a maximum provider bill.
 
@@ -202,7 +202,7 @@ Git and Python 3.12+ are enough to prepare supported OpenAI / AsyncOpenAI text c
 
 **Moving an existing app?** [Stage a Python chat migration with one prompt](integrations/migrate/README.md) from Claude Code, Codex or OpenClaw. The owner selects the deployment and authorizes one test call. The agent can start that migration and check the outcome without reading your key or editing your project.
 
-The [application-side MCP bridge](integrations/mcp/README.md) exposes one tool, <code>gatebykey_chat(prompt)</code>. Choose a model and output limit locally. Your VDS checks the signed request against its own policy before using the provider key. The bridge uses the application SDK from the dashboard. It runs on your application host and opens no network listener.
+The [application-side MCP bridge](integrations/mcp/README.md) exposes one tool, <code>gatebykey_chat</code>. Choose a model and output limit locally. Your VDS checks the signed request against its own policy before using the provider key. The bridge uses the application SDK from the dashboard. It runs on your application host and opens no network listener.
 
 [Claude Code](integrations/mcp/README.md#claude-code) · [Codex](integrations/mcp/README.md#codex) · [OpenClaw](integrations/mcp/README.md#openclaw) · [MCP checks](https://github.com/anshin000/gatebykey-vds/actions/workflows/mcp.yml)
 
