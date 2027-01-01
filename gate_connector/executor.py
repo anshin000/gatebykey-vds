@@ -125,15 +125,19 @@ def _send(job,profile,fields,credentials,ca_file):
     record=resolve(profile)
     plan=PLANS[DEFAULTS[job["operation"]]]
     plan=plan.get("legacy",plan)
+    vision = job["operation"] == "chat" and type(fields["messages"][-1]["content"]) is list
+    if vision:
+        from .vision import openai_vision_input
+        fields = openai_vision_input(fields)
     path,headers,raw,blocked=authorize(plan,credentials,job["id"],fields,record["path"])
-    if job["operation"]=="chat":
-        raw=job["body"].encode("utf8")
+    if job["operation"] == "chat" and not vision:
+        raw = job["body"].encode("utf8")
     reply=_exchange(target,ca_file,path,headers,raw,job["expires_at"])
     result=project_response(job["operation"],reply,profile)
     return filtered(result,blocked)
 
 
-def execute(raw, config, state_path, *, credential_reader, defer_completion=False):
+def execute(raw, config, state_path, *, credential_reader, defer_completion=False, sealed_chat=False):
     """Return only protocol status and allowlisted results. Never serialize an exception."""
     reply = {"status": "denied"}
     try:
@@ -141,6 +145,8 @@ def execute(raw, config, state_path, *, credential_reader, defer_completion=Fals
         if isinstance(job.get("id"), str) and ID.fullmatch(job["id"]):
             reply["id"] = job["id"]
         profile, fields = validate(job, config)
+        if job["operation"] == "chat" and any(type(msg["content"]) is list for msg in fields["messages"]):
+            require(sealed_chat)
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
         return reply
     reason = "credential_unavailable"

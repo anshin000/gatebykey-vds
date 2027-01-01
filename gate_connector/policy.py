@@ -45,9 +45,13 @@ def _chat(body, profile):
     require(data["model"] in profile["models"])
     require(type(data["max_tokens"]) is int and 0 < data["max_tokens"] <= profile["max_tokens"])
     require(type(data["messages"]) is list and 0 < len(data["messages"]) <= 64)
-    for msg in data["messages"]:
+    for index, msg in enumerate(data["messages"]):
         require(type(msg) is dict and set(msg) == {"role", "content"})
-        require(msg["role"] in ("system", "user", "assistant") and type(msg["content"]) is str)
+        require(msg["role"] in ("system", "user", "assistant"))
+        if type(msg["content"]) is not str:
+            from .vision import check_attachment
+            require(msg["role"] == "user" and index == len(data["messages"]) - 1)
+            check_attachment(msg["content"], profile, data["model"])
     return data
 
 

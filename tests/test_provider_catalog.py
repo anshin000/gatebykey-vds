@@ -1,4 +1,5 @@
 """Synthetic wire captures through enrollment, authorization, quotas and signing."""
+import base64
 import json
 import os
 import tempfile
@@ -18,6 +19,7 @@ from nacl.signing import SigningKey
 
 from gate_connector import executor, node, secure, selfhost, signing
 from gate_connector import provider_catalog as catalog
+from gate_connector.vision import MAX_IMAGE_BYTES, attach_image, image_type
 
 
 def public(key):
@@ -56,12 +58,14 @@ class CatalogBoundary(unittest.TestCase):
         for value in self.secrets:
             self.assertNotIn(value, self.log.getvalue())
 
-    def enroll(self, code, **options):
+    def enroll(self, code, *, vision=False, **options):
         record = self.extra if code == "demo" else catalog.CATALOG[code]
         origin = "https://" + (record["host"] or "payments.example.org")
         account = str(uuid4())
         if record["protocol"] == "chat-v1":
             policy = dict(operation="chat", origin=origin, models=["demo"], max_tokens=16, max_calls=2)
+            if vision:
+                policy["vision_models"] = ["demo"]
         else:
             policy = dict(operation=code + ".checkout", origin=origin, currencies=["EUR"], max_calls=2,
                           max_amount_minor=1100, max_total_minor={"EUR": 1200},
@@ -82,9 +86,10 @@ class CatalogBoundary(unittest.TestCase):
         return dict(self.route, operation=operation, account=account, id=uuid4().hex,
                     expires_at=int(time.time()) + 60)
 
-    def chat(self, account):
+    def chat(self, account, inputs=None):
         route = self.route_for(account, "chat")
-        inputs = dict(model="demo", messages=[dict(role="user", content="synthetic-question")], max_tokens=4)
+        if inputs is None:
+            inputs = dict(model="demo", messages=[dict(role="user", content="synthetic-question")], max_tokens=4)
         box = secure.sealed_field(public(self.key), "request", dict(route=route, input=inputs))
         intent = dict(route, input={"sealed": box})
         return dict(approval=secure.sign(self.signer, "intent", intent), job=secure.chat_job(intent))
@@ -99,6 +104,52 @@ class CatalogBoundary(unittest.TestCase):
         for marker in self.secrets + ["synthetic-question", "synthetic-answer"]:
             self.assertNotIn(marker, json.dumps([packet, result]))
         return secure.verify(public(self.key), "reply", result)["result"]
+
+    def test_inline_vision_requires_a_sealed_request_and_an_explicit_local_grant(self):
+        image = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII=")
+        encoded = base64.b64encode(image).decode("ascii")
+        inputs = attach_image(dict(model="demo", max_tokens=4,
+                                   messages=[dict(role="user", content="synthetic-question")]), image)
+        text_only, _, _ = self.enroll("openai")
+        vision, _, _ = self.enroll("openai", vision=True)
+        remote_image = json.loads(json.dumps(inputs))
+        remote_image["messages"][-1]["content"][1]["image_url"]["url"] = "https://example.org/fixture.png"
+
+        for account, rejected in ((text_only, inputs), (vision, remote_image),
+                                  (vision, dict(inputs, model="unapproved"))):
+            packet = self.chat(account, rejected)
+            self.assertEqual(self.reply(packet), {"status": "denied"})
+        self.https.assert_not_called()
+
+        config = node.base_config(self.home)
+        packet = self.chat(vision, inputs)
+        self.assertNotIn(encoded, secure.encode(packet).decode())
+        with patch.object(executor, "_send") as send:
+            raw = secure.encode(dict(packet["job"], body=secure.encode(inputs).decode()))
+            self.assertEqual(executor.execute(raw, config, config["state"], credential_reader=lambda _: {})["status"], "denied")
+            send.assert_not_called()
+
+        reply = self.reply(packet)
+        self.assertEqual(reply["status"], "completed")
+        self.assertNotIn(encoded, secure.encode(reply).decode())
+        _, path, payload, _ = self.http.request.call_args.args
+        self.assertEqual(path, "/v1/chat/completions")
+        self.assertEqual(json.loads(payload), dict(model=inputs["model"], messages=inputs["messages"], max_completion_tokens=4))
+        opened = secure.open_credentials(self.signer, secure.check_field(reply["sealed"]))
+        self.assertEqual(opened["result"]["result"]["text"], "synthetic-answer")
+
+    def test_jpeg_and_image_size_limits(self):
+        jpeg = base64.b64decode(
+            "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIs"
+            "IxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIy"
+            "MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAQABADASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAA"
+            "AAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAABQf/xAAUEQEAAAAAAAAAAAAAAAAA"
+            "AAAA/9oADAMBAAIRAxEAPwCOALiMf//Z"
+        )
+        self.assertEqual(image_type(jpeg), "image/jpeg")
+        for invalid in (jpeg[:-2], jpeg + bytes(MAX_IMAGE_BYTES), bytes(64)):
+            with self.subTest(length=len(invalid)), self.assertRaises(ValueError):
+                image_type(invalid)
 
     def test_legacy_shape_still_gets_binding_on_new_enrollment(self):
         account = str(uuid4())

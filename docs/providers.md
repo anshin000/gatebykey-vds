@@ -42,6 +42,14 @@ runuser -u gatebykey -- /usr/bin/python3 -EsB -m gate_connector.selfhost trust \
 
 The command prompts for the provider credential locally or accepts a sealed import as described in the installation guide. Never put a secret in a policy file, shell argument or chat. Approve outbound addresses and review the firewall after changing grants. The catalog cannot change your firewall or open a port.
 
+## Analyze an image in Private chat
+
+With a connector that includes `gate_connector/vision.py`, create a fresh local chat grant with `provider` set to `openai`, `origin` set to `https://api.openai.com` and `vision_models` containing the image-capable model IDs allowed to receive images. Each ID must also appear in `models`. Keep the existing `max_calls` and `max_tokens` limits. Use an enabled Chat Completions model that accepts image input and `max_completion_tokens`. [OpenAI image input documentation](https://developers.openai.com/api/docs/guides/images-vision)
+
+Use the Private application SDK and the independently verified node public key. Send one JPEG or PNG and a text question in the final user message. The image may be at most 20 KiB and 2,048 pixels per side. The entire input still has the 32 KiB JSON limit. The connector uses the provider’s low-detail option and returns one complete text answer. An attachment URL must be an inline `data:image/jpeg;base64,...` or `data:image/png;base64,...` URI. The file is never downloaded from a remote URL.
+
+`gate_connector.vision.attach_image(inputs, image_bytes)` returns the input for the SDK’s existing `submit` call. The SDK encrypts the question and image on the application host for the verified VDS. The relay transports the ciphertext. The VDS decrypts it, checks the local grant, and sends the image to the model provider. The response is encrypted for the application. Model charges depend on input and output usage.
+
 The Stripe checkout adapter pins [API version 2025-03-31.basil](https://docs.stripe.com/api/checkout/sessions/create?api-version=2025-03-31.basil) for its validated card-only form. The relay cannot supply this header. Changing the account default does not change this request. A non-success HTTP response logs only the status code and leaves the attempt pending for reconciliation.
 
 For payments use the [Stripe](../gate_connector/stripe.example.json) or [BetaTransfer](../gate_connector/beta.example.json) example. Check the merchant, success, cancellation, callback and checkout origins. Configure per-order limits and a total budget per currency. The provider may receive order data. BetaTransfer uses legacy MD5 and a URL token. Never capture live request URLs. Confirm settlement separately.

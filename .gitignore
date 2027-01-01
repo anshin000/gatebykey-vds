@@ -18,6 +18,7 @@
 !/gate_connector/signing.py
 !/gate_connector/executor.py
 !/gate_connector/policy.py
+!/gate_connector/vision.py
 !/gate_connector/requirements-selfhost.txt
 !/gate_connector/chat.example.json
 !/gate_connector/stripe.example.json

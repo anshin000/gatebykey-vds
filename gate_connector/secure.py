@@ -125,7 +125,7 @@ def execute_signed(packet, config, key, *, defer_completion=False):
             check_box(local["accounts"][account], value)
             return value["credentials"]
         outcome = execute(encode(job), local, local["state"], credential_reader=credentials,
-                          defer_completion=defer_completion)
+                          defer_completion=defer_completion, sealed_chat=job["operation"] == "chat")
         if job["operation"] in ("chat","media"):
             # Never keep plaintext in the outgoing object, including on encryption failure.
             if outcome["status"] == "completed":
