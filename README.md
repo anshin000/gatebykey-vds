@@ -2,7 +2,10 @@
   <a href="https://gatebykey.com/"><img src="docs/banner.jpg" width="100%" alt="GateByKey VDS connector — Give apps access. Keep the keys."></a>
 </p>
 
-<p align="center"><strong>Let apps call AI models and create checkout links without putting provider keys in app code.</strong></p>
+<p align="center"><strong>Give apps and AI agents limited access to model and payment APIs without putting provider keys in app code.</strong></p>
+
+- **Cloud** runs without a server of your own. GateByKey stores the provider keys and uses them for authorized operations.
+- **Private** uses the open-source connector in this repository. The connector uses keys on a dedicated VDS you choose, whether you bring your own server or rent one. Enchant’s hosted relay delivers encrypted chat.
 
 **[Cloud Free · connect with Claude Code](INTEGRATIONS.md)** · [Промпт на русском](INTEGRATIONS.md#промпт-для-claude-code)
 
@@ -42,7 +45,7 @@ Choose [OpenAI WIF](WIF.md) to use your own OpenAI project without storing a pro
 
 ## Private in production
 
-Choose Private on your own VDS when your application uses non-streaming text chat and needs a separate, revocable grant for each project. Verify the node key independently. The provider key stays on your VDS, and the hosted relay delivers encrypted chat. Test denial and revocation, full-response latency and the effect of a relay outage against your workload. [Trust boundaries](https://gatebykey.com/security/#own-vds) · [Chat format](https://gatebykey.com/docs/#input)
+Choose Private on your own VDS when your application needs separate, revocable grants for projects and can use full-text chat responses. Verify the node key independently. The provider key stays on your VDS, and the hosted relay delivers encrypted chat. Test denial and revocation, full-response latency and the effect of a relay outage against your workload. [Trust boundaries](https://gatebykey.com/security/#own-vds) · [Chat format](https://gatebykey.com/docs/#input)
 
 Enchant used API Gate in studio projects before GateByKey launched publicly. In the 30 days measured through December 31, 2026, the studio’s internal API Gate logs recorded **118,106 successful requests across 15 production projects**. [Production history](https://gatebykey.com/security/#public-launch) · [Enchant case study](https://www.enchantstartup.com/gatebykey)
 
@@ -63,7 +66,16 @@ In a separate recovery drill, an existing connector received its first encrypted
 
 **Adding a tool to a coding agent?** The [MCP bridge](integrations/mcp/README.md) exposes `gatebykey_chat(prompt)` for a configured project. The agent still needs its own model access and can read tool inputs and results. Try the [offline policy demo](examples/agent-policy/README.md) without a provider account.
 
-The open-source connector runs on the VDS. The hosted relay carries encrypted Private chat and sees routing metadata. The model provider receives readable text. Checkout uses signed order data. The [documented chat format](https://gatebykey.com/docs/#input) supports text with a single response. Changing the OpenAI base URL alone does not enable encryption. Streaming, images and model tool calls are outside this format. Call and output-token limits do not guarantee a maximum provider bill.
+The open-source connector runs on the VDS. The hosted relay carries encrypted Private chat and sees routing metadata. The model provider processes readable text and, with an image-enabled grant, the image. Checkout uses signed order data. Use the Private SDK to encrypt chats. The documented chat formats return one complete text answer without streaming or model tool calls. Call and output-token limits do not guarantee a maximum provider bill.
+
+## Private chat compatibility
+
+| What you want to send | VDS connector | Application SDK and setup |
+| --- | --- | --- |
+| Text prompts | [v0.3.0-rc.2](https://github.com/anshin000/gatebykey-vds/releases/tag/v0.3.0-rc.2) or a compatible later build | Download the Private SDK from the dashboard. Use the [Private setup](https://gatebykey.com/quickstart/#manual-private) and [text example](https://gatebykey.com/docs/#input). |
+| One JPEG or PNG and a question | [`9371af6`](https://github.com/anshin000/gatebykey-vds/commit/9371af653d795fce2670ee556959b8947477f012) or a later build with that change | The Private SDK's sealed `submit` method accepts a structured message. Follow the [image guide](docs/providers.md#analyze-an-image-in-private-chat) to prepare it and approve an OpenAI model on the VDS. |
+
+Use the [source archive at `9371af6`](https://github.com/anshin000/gatebykey-vds/archive/9371af653d795fce2670ee556959b8947477f012.tar.gz) and [installation instructions](INSTALL.md) for a new image-enabled node. The v0.3.0-rc.2 archive predates image attachments. Each attachment is limited to 20 KiB and 2,048 pixels per side. The current dashboard SDK can send the structured input through `submit`. The downloadable CLI does not yet include `--image`.
 
 ## Integrate with Claude Code
 

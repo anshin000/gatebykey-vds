@@ -48,7 +48,32 @@ With a connector that includes `gate_connector/vision.py`, create a fresh local 
 
 Use the Private application SDK and the independently verified node public key. Send one JPEG or PNG and a text question in the final user message. The image may be at most 20 KiB and 2,048 pixels per side. The entire input still has the 32 KiB JSON limit. The connector uses the provider’s low-detail option and returns one complete text answer. An attachment URL must be an inline `data:image/jpeg;base64,...` or `data:image/png;base64,...` URI. The file is never downloaded from a remote URL.
 
-`gate_connector.vision.attach_image(inputs, image_bytes)` returns the input for the SDK’s existing `submit` call. The SDK encrypts the question and image on the application host for the verified VDS. The relay transports the ciphertext. The VDS decrypts it, checks the local grant, and sends the image to the model provider. The response is encrypted for the application. Model charges depend on input and output usage.
+The dashboard SDK can send the structured input through its existing `submit` method. Prepare the input on the application host. Pass the verified VDS public key as `trusted_node`; use your existing application signing key, project token and unique request reference.
+
+```python
+from base64 import b64encode
+from pathlib import Path
+
+from gate_connector.selfhost import submit
+
+with Path("image.png").open("rb") as file:
+    image = file.read(20 * 1024 + 1)
+if not 0 < len(image) <= 20 * 1024:
+    raise ValueError("Use a PNG no larger than 20 KiB")
+
+url = "data:image/png;base64," + b64encode(image).decode("ascii")
+inputs = {
+    "model": approved_model,
+    "max_tokens": 128,
+    "messages": [{"role": "user", "content": [
+        {"type": "text", "text": "What is shown in this image?"},
+        {"type": "image_url", "image_url": {"url": url, "detail": "low"}},
+    ]}],
+}
+reply = submit(config, app_key, project_token, request_id, inputs, trusted_node=pinned_node)
+```
+
+For JPEG use `data:image/jpeg;base64,` with a JPEG file. The SDK encrypts the question and image on the application host for the verified VDS. The relay transports the ciphertext. The VDS decrypts it, checks the local grant, and sends the image to the model provider. The response is encrypted for the application. Model charges depend on input and output usage.
 
 The Stripe checkout adapter pins [API version 2025-03-31.basil](https://docs.stripe.com/api/checkout/sessions/create?api-version=2025-03-31.basil) for its validated card-only form. The relay cannot supply this header. Changing the account default does not change this request. A non-success HTTP response logs only the status code and leaves the attempt pending for reconciliation.
 
