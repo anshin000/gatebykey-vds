@@ -36,10 +36,13 @@ def check_profile(profile):
         check_policy(profile["policy"],profile["signer"])
         return
     if operation == "chat":
-        require(set(profile) == common | {"models", "max_tokens"})
+        require(set(profile) - {"vision_models"} == common | {"models", "max_tokens"})
         require(type(profile["max_tokens"]) is int and profile["max_tokens"] > 0)
         models = profile["models"]
         require(type(models) is list and models and all(type(m) is str and m.strip() == m and m for m in models))
+        if "vision_models" in profile:
+            from .vision import check_vision_models
+            check_vision_models(profile)
         return
     require(operation.endswith(".checkout") and operation in DEFAULTS)
     plan=PLANS[DEFAULTS[operation]]
