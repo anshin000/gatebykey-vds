@@ -105,6 +105,46 @@ class CatalogBoundary(unittest.TestCase):
             self.assertNotIn(marker, json.dumps([packet, result]))
         return secure.verify(public(self.key), "reply", result)["result"]
 
+    def test_lost_completion_ack_replays_signed_reply_without_second_dispatch(self):
+        node.write(self.home / "node.key", self.key.encode())
+        for code in ("openai", "stripe"):
+            with self.subTest(provider=code):
+                account, _, _ = self.enroll(code)
+                if code == "openai":
+                    packet = self.chat(account)
+                    result = dict(choices=[dict(message=dict(role="assistant", content="synthetic-answer"))],
+                                  usage=dict(prompt_tokens=1, completion_tokens=1))
+                else:
+                    packet = self.order(account, code)
+                    result = dict(status="open", url="https://checkout.stripe.com/ok")
+                self.response.read.return_value = secure.encode(result)
+                before = self.http.request.call_count
+                replies = []
+                ref = packet["job"]["id"]
+
+                def relay(url, action, signed):
+                    data = secure.verify(public(self.key), action, signed)
+                    self.assertEqual(data["project"], self.route["project"])
+                    if action == "pull":
+                        return dict(packet=packet, ref=ref)
+                    self.assertEqual(action, "complete")
+                    self.assertEqual(data["ref"], ref)
+                    self.assertEqual(self.http.request.call_count, before + 1)
+                    reply = secure.verify(public(self.key), "reply", data["reply"])
+                    self.assertEqual(reply["approval"], secure.digest(packet["approval"]))
+                    self.assertEqual(reply["result"]["status"], "completed")
+                    replies.append(secure.encode(data["reply"]))
+                    if len(replies) == 1:
+                        raise ConnectionError("relay lost acknowledgement")
+                    return {}
+
+                with self.assertRaisesRegex(ConnectionError, "lost acknowledgement"):
+                    node.tick(self.home, relay)
+                self.assertTrue(node.tick(self.home, relay))
+                self.assertEqual(len(replies), 2)
+                self.assertEqual(replies[0], replies[1])
+                self.assertEqual(self.http.request.call_count, before + 1)
+
     def test_inline_vision_requires_a_sealed_request_and_an_explicit_local_grant(self):
         image = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l1sAAAAASUVORK5CYII=")
         encoded = base64.b64encode(image).decode("ascii")

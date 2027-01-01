@@ -35,7 +35,7 @@ ssh -o BatchMode=yes -o StrictHostKeyChecking=yes my-vds 'sudo -n apt-get update
 
 ```bash
 gbk=$(mktemp -d)
-git clone --depth 1 https://github.com/anshin000/gatebykey-vds.git "$gbk"
+git clone --branch v0.3.0-rc.3 --depth 1 https://github.com/anshin000/gatebykey-vds.git "$gbk"
 git -C "$gbk" rev-parse HEAD
 ```
 
