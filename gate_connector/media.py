@@ -121,6 +121,20 @@ def quote(payload, q, plan):
     return dict(credits=credits, usd=usd, affordable=result["affordable"])
 
 
+class MediaDenied(ValueError):
+    """Local refusal before a billable generation submission."""
+
+
+def approved_generation(policy, body, account, node, ref):
+    request = {k: v for k, v in body.items() if k != "approval"}
+    signed = secure.verify(policy["approver"], "gbk-media-approval-v1", body["approval"])
+    exp = signed["expires"]
+    require(type(exp) is int and time.time() < exp <= time.time() + 180
+            and re.fullmatch("[a-f0-9]{32}", ref))
+    require(signed == approval(account, node, ref, request, signed["quote"], exp))
+    return signed
+
+
 def reserve(db, account, ref, credits, limit):
     # Commit before the wire call. Ambiguous submissions still consume the reservation.
     require(not db.in_transaction)
@@ -134,10 +148,20 @@ def reserve(db, account, ref, credits, limit):
             "SELECT coalesce(sum(credits),0) FROM media_spend WHERE account=? AND stamp>?",
             (account, now - 86400),
         ).fetchone()[0]
-        require(used + credits <= limit)
+        if used + credits > limit:
+            raise MediaDenied("media_daily")
         db.execute(
             "INSERT INTO media_spend VALUES (?,?,?,?)", (account, ref, now, credits)
         )
+
+
+def has_object(db, account, body):
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='media_objects'").fetchone():
+        return False
+    action = body["action"]
+    name = str(body["job_id" if action == "status" else "asset_id"])
+    return db.execute("SELECT 1 FROM media_objects WHERE account=? AND kind=? AND id=?",
+                      (account, action, name)).fetchone() is not None
 
 
 def run(plan, keys, policy, body, account, node, ref, deadline, db, exchange):
@@ -194,12 +218,8 @@ def run(plan, keys, policy, body, account, node, ref, deadline, db, exchange):
     )
     if action in ("asset", "status"):
         name = str(body["job_id" if action == "status" else "asset_id"])
-        require(
-            db.execute(
-                "SELECT 1 FROM media_objects WHERE account=? AND kind=? AND id=?",
-                (account, action, name),
-            ).fetchone()
-        )
+        if not has_object(db, account, body):
+            raise MediaDenied("media_access")
         if action == "asset":
             data = call(action, suffix=name, offset=body["offset"])
             require(
@@ -216,24 +236,16 @@ def run(plan, keys, policy, body, account, node, ref, deadline, db, exchange):
             payload["duration_seconds"] = q["duration_seconds"]
         if action == "estimate":
             return quote(call(action, payload), q, plan)
-        request = {k: v for k, v in body.items() if k != "approval"}
-        signed = secure.verify(
-            policy["approver"], "gbk-media-approval-v1", body["approval"]
-        )
+        signed = approved_generation(policy, body, account, node, ref)
         exp = signed["expires"]
-        require(
-            type(exp) is int
-            and time.time() < exp <= time.time() + 180
-            and re.fullmatch("[a-f0-9]{32}", ref)
-        )
-        require(signed == approval(account, node, ref, request, signed["quote"], exp))
         price = quote(call("estimate", payload), q, plan)
-        require(
+        if not (
             secure.encode(price) == secure.encode(signed["quote"])
             and price["affordable"]
             and price["credits"] <= policy["limit"]
             and time.time() < exp
-        )
+        ):
+            raise MediaDenied("media_quote")
         fields = select(plan["submit_fields"][q["type"]])
         deadline = min(deadline, exp)
         reserve(db, account, ref, price["credits"], policy["daily"])

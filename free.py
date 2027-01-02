@@ -54,6 +54,7 @@ def archive():
             "transport",
             "local_policy",
             "ledger",
+            "usd",
             "executor",
             "diagnostics",
             "signing",
@@ -153,6 +154,19 @@ def remove(root, index, state, home, ctx):
     connect.cleanup(home)
 
 
+def budget_options(path, model):
+    if path is None:
+        return {}
+    from gate_connector import policy, usd
+    try:
+        options = policy.decode(read(path.absolute(), 8192))
+        policy.require(set(options) == {"usd_budget", "usd_rates"})
+        usd.validate(dict(operation="chat", models=[model], **options))
+        return options
+    except Exception:
+        raise Review("check_usd_budget_and_model_rates") from None
+
+
 def register(args, root, index, home, state):
     need(args.vds and args.vds != "local" or args.here, "select_vds_or_here")
     need(
@@ -173,6 +187,7 @@ def register(args, root, index, home, state):
             "custom_origin_not_supported",
         )
     need(re.fullmatch("[a-zA-Z0-9_.:-]{1,120}", plan["model"]), "unsupported_model")
+    budget = budget_options(getattr(args, "usd_budget", None), plan["model"])
     source = root / ".env"
     need(not os.environ.get(FIELD), "unset_app_provider_key_before_install")
     names = (
@@ -253,6 +268,7 @@ def register(args, root, index, home, state):
             max_calls=args.max_calls,
             max_tokens=args.max_tokens,
             transfer=transfer,
+            **budget,
         ),
     )
     if args.probe:
@@ -285,6 +301,7 @@ def register(args, root, index, home, state):
         node="verified",
         files=plan["files"],
         model_probe="passed" if args.probe else "not_requested",
+        usd_budget=budget.get("usd_budget"),
         moved=args.move,
     )
 
@@ -316,6 +333,8 @@ def run(args):
     marker = root / app.PACKAGE / "connection.id"
     fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    if args.usd_budget is not None:
+        need(args.action == "register" and not index.exists(), "usd_budget_requires_new_binding")
     if index.exists():
         state = json.loads(read(index, private=True))
         name = state["binding"]
@@ -376,6 +395,7 @@ def main():
     p.add_argument("--move", action="store_true")
     p.add_argument("--max-tokens", type=int, default=1024)
     p.add_argument("--max-calls", type=int, default=1000)
+    p.add_argument("--usd-budget", type=Path, help="Local USD caps and model rates JSON for a new binding")
     try:
         result = run(p.parse_args())
     except Review as e:

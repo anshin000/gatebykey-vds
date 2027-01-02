@@ -30,6 +30,13 @@ def check_profile(profile):
         resolve(profile)
     require(type(profile["max_calls"]) is int and profile["max_calls"] > 0)
     require(VerifyKey(bytes.fromhex(profile["signer"])).encode().hex() == profile["signer"])
+    if "usd_budget" in profile:
+        from . import usd
+        usd.validate(profile)
+        common.add("usd_budget")
+        if operation == "chat":
+            common.add("usd_rates")
+            require("vision_models" not in profile)
     if operation=="media":
         from .media import check_policy
         require("provider" in profile and set(profile)==common|{"policy"})

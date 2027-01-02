@@ -15,6 +15,7 @@ def compatible(db):
         "replies": "fingerprint expires sealed",
         "operations": "id created operation amount_minor currency",
         "resolutions": "id checked outcome evidence",
+        "usd_spend": "id owner stamp held metered",
     }
     for table, names in expected.items():
         fields = db.execute("PRAGMA table_info(" + table + ")").fetchall()

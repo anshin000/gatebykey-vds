@@ -58,7 +58,7 @@ class CatalogBoundary(unittest.TestCase):
         for value in self.secrets:
             self.assertNotIn(value, self.log.getvalue())
 
-    def enroll(self, code, *, vision=False, allowed_model="demo", **options):
+    def enroll(self, code, *, vision=False, allowed_model="demo", overrides=None, **options):
         record = self.extra if code == "demo" else catalog.CATALOG[code]
         origin = "https://" + (record["host"] or "payments.example.org")
         account = str(uuid4())
@@ -72,6 +72,7 @@ class CatalogBoundary(unittest.TestCase):
                           checkout_origin="https://" + (record["checkout_host"] or "pay.example.org"),
                           success_url="https://shop.example.org/ok", cancel_url="https://shop.example.org/cancel",
                           callback_url="https://shop.example.org/callback" if code == "betatransfer" else "")
+        policy.update(overrides or {})
         path = self.home / "approval.json"
         path.write_bytes(secure.encode(dict(policy, provider=code)))
         args = SimpleNamespace(account=account, signer=public(self.signer), policy=path,
@@ -391,20 +392,20 @@ class CatalogBoundary(unittest.TestCase):
             with self.assertRaises(ValueError):
                 catalog.resolve(dict(provider=name, operation="chat", origin="https://api.openai.com"))
 
-    def order(self, account, code):
+    def order(self, account, code, currency="EUR"):
         profile = node.base_config(self.home)["accounts"][account]
         route = self.route_for(account, profile["operation"])
         urls = {k: profile[k] for k in ("success_url", "cancel_url", "callback_url")}
-        approval = secure.sign(self.signer, "intent", dict(route, input=dict(urls, amount_minor=1000, currency="EUR")))
+        approval = secure.sign(self.signer, "intent", dict(route, input=dict(urls, amount_minor=1000, currency=currency)))
         del route["node"]
         if code == "stripe":
             data = {"mode": "payment", "success_url": urls["success_url"], "cancel_url": urls["cancel_url"],
                     "payment_method_types[0]": "card", "metadata[order_id]": route["id"],
-                    "line_items[0][quantity]": "1", "line_items[0][price_data][currency]": "eur",
+                    "line_items[0][quantity]": "1", "line_items[0][price_data][currency]": currency.lower(),
                     "line_items[0][price_data][unit_amount]": "1000",
                     "line_items[0][price_data][product_data][name]": "Payment"}
         else:
-            data = dict(orderId=route["id"], amount="10.00", currency="EUR", urlResult=urls["callback_url"],
+            data = dict(orderId=route["id"], amount="10.00", currency=currency, urlResult=urls["callback_url"],
                         urlSuccess=urls["success_url"], urlFail=urls["cancel_url"], locale="en",
                         fullCallback="1", user_comment="Payment")
         job = dict(route, method="POST", version=1, path=catalog.CATALOG[code]["path"],
@@ -443,6 +444,21 @@ class CatalogBoundary(unittest.TestCase):
         count = self.http.request.call_count
         self.assertEqual(self.reply(packet)["status"], "duplicate_unknown")
         self.assertEqual(self.http.request.call_count, count)
+
+    def test_usd_allowance_shared_by_chat_and_checkout_without_fx(self):
+        caps = {"total": "10.01"}
+        with self.assertRaises(ValueError):
+            self.enroll("stripe", overrides=dict(usd_budget=caps))  # EUR
+        account, *_ = self.enroll("stripe", overrides=dict(
+            currencies=["USD"], max_total_minor={"USD": 4000}, usd_budget=caps))
+        chat, *_ = self.enroll("openai", overrides=dict(
+            usd_budget=caps, usd_rates={"demo": dict(input_per_million="1", output_per_million="2")}))
+        self.response.read.return_value = secure.encode(dict(status="open", url="https://checkout.stripe.com/ok"))
+        self.assertEqual(self.reply(self.order(account, "stripe", "USD"))["status"], "completed")
+        self.assertEqual(self.reply(self.chat(chat))["status"], "completed")
+        self.assertEqual(self.reply(self.order(account, "stripe", "USD"))["status"], "quota_exhausted")
+        self.assertIn("usd_total", self.log.getvalue())
+        self.assertEqual(self.http.request.call_count, 2)
 
     def test_both_checkouts_local_signing_amount_and_budget(self):
         for code in ("stripe", "betatransfer"):

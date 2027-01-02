@@ -56,6 +56,8 @@ python3 -ISB "$gbk/integrate.py" --project .
 python3 -IB "$gbk/free.py" register --vds my-vds
 ```
 
+For an optional USD limit on a **new** binding, append `--usd-budget /absolute/path/to/limits.json` to the authorized registration command. Use the [budget file format and pricing rules](OPERATIONS.md#usd-budgets). Use only owner-approved rates and caps for the exact model. If the file fails validation, stop. Do not retry without the budget. A probe also draws from the budget. Passing this flag cannot update an existing binding.
+
 For the explicitly authorized migration prompt only, use this instead. A failed probe leaves the application and source credential in place. Never retry a failed or uncertain provider call automatically.
 
 ```bash

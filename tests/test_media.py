@@ -1,6 +1,7 @@
 """Synthetic tests of owner approval and sealed generation on a fresh self-hosted node."""
 
-from contextlib import ExitStack
+from contextlib import ExitStack, redirect_stderr
+from io import StringIO
 from pathlib import Path
 import sqlite3
 import tempfile
@@ -166,6 +167,35 @@ class Generation(unittest.TestCase):
             self.send(**self.approved())
         self.assertEqual(self.http.request.call_count, 1)
         self.assertTrue(self.http.request.call_args.args[1].endswith("/estimate"))
+
+    def test_signed_usd_quote_reserved_before_estimate_and_submission(self):
+        account = self.ctx["account"]
+        self.profile["usd_budget"] = {"total": "0.007"}
+        (self.home / (account + ".policy.json")).write_bytes(secure.encode(self.profile))
+        (self.home / (account + ".box")).write_bytes(secure.seal(self.ctx["node"], dict(
+            account=account, project=self.ctx["project"], binding=binding(self.profile),
+            credentials={"api_key": self.marker})))
+        self.reply.read.side_effect = [
+            secure.encode(dict(type="image", quantity=1, charges_credits=False,
+                               required_credits=7, estimated_usd=0.007, affordable=True)),
+            secure.encode(dict(type="image", status="succeeded", job_id="cgjob_21",
+                               credits_charged=7, assets=[])),
+        ]
+        with redirect_stderr(StringIO()) as events:
+            forged = self.approved()
+            forged["body"]["approval"]["data"]["quote"]["usd"] = 0.001
+            with self.assertRaises(ValueError):
+                self.send(**forged)
+            self.http.request.assert_not_called()
+            self.quote["usd"] = 0.007
+            self.assertEqual(self.send(**self.approved())["result"]["credits_charged"], 7)
+            with self.assertRaises(ValueError):
+                self.send(**self.approved())
+        self.assertEqual(self.http.request.call_count, 2)
+        self.assertEqual([secure.decode(s) for s in events.getvalue().splitlines()], [
+            dict(event="request_rejected", reason="media_approval"),
+            dict(event="request_rejected", reason="usd_total"),
+        ])
 
     def test_reject_unapproved_input_before_network(self):
         signed = self.approved()

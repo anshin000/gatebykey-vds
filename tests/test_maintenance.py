@@ -65,16 +65,20 @@ class RestoreTests(unittest.TestCase):
         node.write(source / "node.json", secure.encode(dict(
             node=public, url="https://gatebykey.com", project=str(uuid4()), tenant="sample")))
         account = str(uuid4())
-        policy = Path(__file__).parents[1] / "gate_connector/stripe.example.json"
+        template = Path(__file__).parents[1] / "gate_connector/stripe.example.json"
+        policy = source.parent / "usd.json"
+        policy.write_bytes(secure.encode(dict(node.decode(template.read_text()), currencies=["USD"],
+                                              max_total_minor={"USD": 10000}, usd_budget={"total": "10"})))
         grant = SimpleNamespace(account=account, policy=policy, signer=signer.verify_key.encode().hex(),
                                 allow_origin="https://api.stripe.com", sealed=None)
         with patch.object(node, "hidden", return_value=uuid4().hex):
             selfhost.trust(source, key, grant)
         job = dict(account=account, id="order1", operation="stripe.checkout")
-        order = dict(currency="EUR", amount_minor=990)
+        order = dict(currency="USD", amount_minor=990)
+        accounts = node.base_config(source)["accounts"]
         executor.initialize(source / "runtime/journal.db")
         with closing(sqlite3.connect(source / "runtime/journal.db")) as db:
-            self.assertIsNone(executor._reserve(db, job, 2, order))
+            self.assertIsNone(executor._reserve(db, job, 2, order, spend=(accounts[account], accounts, 9900000)))
 
         def local_check(app=None, state=None, archive=False, reconciled=False):
             path = state or m.STATE
@@ -105,6 +109,10 @@ class RestoreTests(unittest.TestCase):
         selfhost.ledger.reconcile(db_path, account, job["id"], "confirmed", b"fixture")
         with closing(sqlite3.connect(db_path)) as db:
             self.assertEqual(executor._reserve(db, job, 2, order), "duplicate_unknown")
+            restored = node.base_config(self.state)["accounts"]
+            self.assertEqual(selfhost.usd.report(db, restored[account], restored)["total"]["remaining"], "0.100000")
+            self.assertEqual(executor._reserve(db, dict(job, id="order2"), 2, order,
+                                               spend=(restored[account], restored, 9900000)), "quota_exhausted")
         m.approve_restore(args)
         self.assertFalse(self.hold.exists())
 
