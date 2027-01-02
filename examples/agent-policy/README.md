@@ -28,6 +28,8 @@ python -IB examples/agent-policy/policy_demo.py --client langchain
 
 A fresh test journal is created on each run. The two approved calls have distinct IDs. The second call exercises the quota, independent of duplicate detection.
 
+These requests run in sequence. To try the same limit with two concurrent requests, run the [last-slot race test](../quota-race/README.md).
+
 ## What this demonstrates
 
 The MCP client discovers one tool with one argument, `scenario`. The client and the local tool use the MCP protocol. The tool delegates to the project's synthetic fixture in `tests/test_controls.py` and the node in `gate_connector/node.py`. The fixture blocks outbound socket connections and replaces the provider call. The program checks the signed response, the exact number of mock calls, and the absence of three known plaintext markers in the fixture packets.
