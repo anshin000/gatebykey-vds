@@ -189,6 +189,8 @@ def manage(data, ident, signer, parent):
             max_tokens=data["max_tokens"],
             max_calls=data["max_calls"],
         )
+        if "usd_budget" in data or "usd_rates" in data:
+            profile.update(usd_budget=data["usd_budget"], usd_rates=data["usd_rates"])
         check_profile(profile)
         if data["transfer"]:
             payload = bytes.fromhex(data["transfer"])
@@ -249,7 +251,12 @@ WantedBy=default.target
 
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "serve":
-        selfhost.serve(Path(sys.argv[2]))
+        try:
+            selfhost.serve(Path(sys.argv[2]))
+        except Exception:
+            # Never let an unhandled exception put request text in the service log.
+            selfhost.event("node_internal_error")
+            sys.exit(1)
     else:
         try:
             print(json.dumps(run(json.load(sys.stdin))))

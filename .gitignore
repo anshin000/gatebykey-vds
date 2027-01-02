@@ -32,6 +32,9 @@
 !/tests/test_node.py
 !/tests/test_firewall.sh
 !/tests/test_controls.py
+!/tests/test_denial_log.py
+!/tests/test_usd_budget.py
+!/gate_connector/usd.py
 
 !/gate_connector/ledger.py
 !/gate_connector/diagnostics.py

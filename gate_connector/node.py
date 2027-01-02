@@ -4,11 +4,11 @@ import socket
 import ssl
 from urllib.error import URLError, HTTPError
 from http.client import HTTPException
-from .diagnostics import event
+from .diagnostics import event, rejected
 import warnings
 import os
 import sqlite3
-from contextlib import closing
+from contextlib import closing, ExitStack
 import sys
 import time
 from pathlib import Path
@@ -21,6 +21,7 @@ from .executor import initialize as initialize, https_connection
 from .policy import decode, require
 from .secure import encode, seal, sign, execute_signed, digest
 from .local_policy import check_profile
+from . import usd
 
 
 class RelayHTTPS(HTTPSHandler):
@@ -57,8 +58,13 @@ def call(base, action, packet):
             raise ValueError("Untrusted relay certificate") from None
         reason = "relay_dns" if isinstance(err, socket.gaierror) else "relay_connection"
         raise RelayFailure(reason) from None
-    require(len(raw) <= 98304)
-    return decode(raw.decode())
+    try:
+        require(len(raw) <= 98304)
+        return decode(raw.decode())
+    except (ValueError, RecursionError):
+        if action == "pull":
+            rejected("malformed_packet")
+        raise
 
 
 def write(path, data):
@@ -101,6 +107,7 @@ def base_config(home):
         profile = decode(path.read_text(encoding="utf-8"))
         check_profile(profile)
         config["accounts"][account] = profile
+    usd.consistent(config["accounts"].values())
     return config
 
 
@@ -120,20 +127,32 @@ def current_grant(config, account):
 
 def deliver(packet, config, key):
     """Replay the same signed reply after a lost ACK. Never replay a provider call."""
-    require(type(packet) is dict and type(packet.get("job")) is dict)
-    account = packet["job"]["account"]
-    grant = current_grant(config, account)
+    from .secure import open_credentials
+    try:
+        require(type(packet) is dict and type(packet.get("job")) is dict)
+        account = packet["job"].get("account")
+        require(type(account) is str)
+        grant = current_grant(config, account)
+        if grant:
+            fingerprint = digest(dict(packet=packet, profile=config["accounts"][account], box=grant))
+    except (ValueError, TypeError, RecursionError):
+        rejected("malformed_packet")
+        raise
     if not grant:
         return execute_signed(packet, dict(config, accounts={}), key)
-    from .secure import open_credentials
-    with closing(sqlite3.connect(Path(config["state"]).resolve().as_uri() + "?mode=rw", uri=True)) as db:
-        fingerprint = digest(dict(packet=packet, profile=config["accounts"][account], box=grant))
-        with db:
-            db.execute("CREATE TABLE IF NOT EXISTS replies (fingerprint TEXT PRIMARY KEY, expires INTEGER, sealed BLOB)")
-            db.execute("DELETE FROM replies WHERE expires<=?", (int(time.time()),))
-            found = db.execute("SELECT sealed FROM replies WHERE fingerprint=?", (fingerprint,)).fetchone()
-        if found:
-            return open_credentials(key, found[0])
+    with ExitStack() as stack:
+        try:
+            uri = Path(config["state"]).resolve().as_uri() + "?mode=rw"
+            db = stack.enter_context(closing(sqlite3.connect(uri, uri=True)))
+            with db:
+                db.execute("CREATE TABLE IF NOT EXISTS replies (fingerprint TEXT PRIMARY KEY, expires INTEGER, sealed BLOB)")
+                db.execute("DELETE FROM replies WHERE expires<=?", (int(time.time()),))
+                found = db.execute("SELECT sealed FROM replies WHERE fingerprint=?", (fingerprint,)).fetchone()
+            if found:
+                return open_credentials(key, found[0])
+        except Exception:
+            rejected("journal_unavailable")
+            raise
         reply = execute_signed(packet, config, key, defer_completion=True)
         if reply["data"]["result"]["status"] == "completed":
             # A crash during sealing or caching leaves an unknown, never a false completion.
@@ -162,8 +181,11 @@ def tick(home, transport=call, *, wait=0):
         msg = {"project": config["project"], "counter": time.time_ns(), **payload}
         return transport(config["url"], action, sign(key, action, msg))
     response = post("pull", **({"wait": wait} if wait else {}))
-    require("profile" not in response or response["profile"] is None)
-    if response.get("packet"):
+    if (type(response) is not dict or response.get("profile") is not None
+            or (response.get("packet") is not None and "ref" not in response)):
+        rejected("malformed_packet")
+        raise ValueError("Unexpected relay response")
+    if response.get("packet") is not None:
         reply = deliver(response["packet"], config, key)
         post("complete", ref=response["ref"], reply=reply)
     return bool(response.get("packet"))

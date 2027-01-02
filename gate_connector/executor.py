@@ -13,8 +13,8 @@ from contextlib import closing
 from pathlib import Path
 from .transport import PLANS, authorize, filtered
 
-from . import ledger
-from .diagnostics import event
+from . import ledger, usd
+from .diagnostics import event, rejected
 from .provider_catalog import resolve, DEFAULTS
 from .policy import ID, decode, origin, project_response, require, validate
 
@@ -64,7 +64,7 @@ def initialize(path):
         )""")
 
 
-def _reserve(db, job, limit, order, budgets=None):
+def _reserve(db, job, limit, order, budgets=None, *, spend=None, media_read=None):
     # Independent VDS delivery journal. Gate's application-level idempotency is upstream.
     stable = {k: v for k, v in job.items() if k != "expires_at"}
     digest = hashlib.sha256(json.dumps(stable, sort_keys=True).encode()).hexdigest()
@@ -72,10 +72,18 @@ def _reserve(db, job, limit, order, budgets=None):
         db.execute("BEGIN IMMEDIATE")
         row = db.execute("SELECT digest, status FROM attempts WHERE id=?", (job["id"],)).fetchone()
         if row:
-            return "conflict" if row[0] != digest else "duplicate_" + row[1]
+            status = "conflict" if row[0] != digest else "duplicate_" + row[1]
+            rejected(status)
+            return status
         used = db.execute("SELECT COUNT(*) FROM attempts WHERE account=?", (job["account"],)).fetchone()[0]
         if used >= limit:
+            rejected("quota_exhausted")
             return "quota_exhausted"
+        if media_read is not None:
+            from .media import has_object
+            if not has_object(db, job["account"], media_read):
+                rejected("media_access")
+                return "denied"
         if budgets is not None:
             ledger.tables(db)
             rows = db.execute("""SELECT o.amount_minor, o.currency FROM attempts a
@@ -83,12 +91,17 @@ def _reserve(db, job, limit, order, budgets=None):
             reserved = 0
             for amount, currency in rows:
                 if amount is None or currency is None:
-                    event("budget_missing_history")
+                    rejected("budget_missing_history")
                     return "quota_exhausted"
                 if currency == order["currency"]:
                     reserved += amount
             if reserved + order["amount_minor"] > budgets[order["currency"]]:
-                event("budget_exhausted")
+                rejected("budget_exhausted")
+                return "quota_exhausted"
+        if spend is not None:
+            reason = usd.reserve(db, job["id"], *spend)
+            if reason:
+                rejected(reason)
                 return "quota_exhausted"
         # Remains uncertain if we crash at any point before recording the outcome.
         db.execute("INSERT INTO attempts VALUES (?, ?, ?, 'unknown')", (job["id"], digest, job["account"]))
@@ -147,7 +160,21 @@ def execute(raw, config, state_path, *, credential_reader, defer_completion=Fals
         profile, fields = validate(job, config)
         if job["operation"] == "chat" and any(type(msg["content"]) is list for msg in fields["messages"]):
             require(sealed_chat)
-    except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        order = config.get("orders", {}).get(job["id"], {})
+        approved = None
+        if job["operation"] == "media" and fields["action"] == "generate":
+            from .media import approved_generation
+            try:
+                approved = approved_generation(profile["policy"], fields, job["account"], config["node"], job["id"])
+            except Exception:
+                rejected("media_approval")
+                return reply
+        spend = None
+        if "usd_budget" in profile:
+            amount = usd.estimate(job, profile, fields, order, approved)
+            spend = (profile, config["accounts"], amount)
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError, ArithmeticError):
+        rejected("policy_denied")
         return reply
     reason = "credential_unavailable"
     try:
@@ -155,27 +182,37 @@ def execute(raw, config, state_path, *, credential_reader, defer_completion=Fals
         credentials = credential_reader(job["account"])
         reason = "journal_unavailable"
         with closing(sqlite3.connect(Path(state_path).resolve().as_uri() + "?mode=rw", uri=True)) as db:
-            status = _reserve(db, job, profile["max_calls"], config.get("orders", {}).get(job["id"], {}),
-                              profile.get("max_total_minor"))
+            media_read = fields if job["operation"] == "media" and fields["action"] in ("status", "asset") else None
+            status = _reserve(db, job, profile["max_calls"], order, profile.get("max_total_minor"),
+                              spend=spend, media_read=media_read)
             if status:
                 return {**reply, "status": status}
             reply["status"] = "unknown"
             reason = "provider_result_unknown"
             if job["operation"]=="media":
-                from .media import run
+                from .media import MediaDenied, run
                 def call(host,path,headers,raw,deadline,**options):
                     require("https://"+host==profile["origin"])
                     return _exchange(origin(profile["origin"]),config.get("provider_ca"),path,headers,raw,deadline,**options)
-                result=run(PLANS[profile["provider"]],credentials,profile["policy"],fields,job["account"],
-                           config["node"],job["id"],job["expires_at"],db,call)
+                try:
+                    result=run(PLANS[profile["provider"]],credentials,profile["policy"],fields,job["account"],
+                               config["node"],job["id"],job["expires_at"],db,call)
+                except MediaDenied as exc:
+                    rejected(exc.args[0])
+                    return reply
             else:
                 result = _send(job, profile, fields, credentials, config.get("provider_ca"))
             reason = "journal_commit_unknown"
+            if spend is not None:
+                usd.meter(db, job, profile, fields, result, amount, approved)
             if not defer_completion:
                 with db:
                     db.execute("UPDATE attempts SET status='completed' WHERE id=?", (job["id"],))
             return {**reply, "status": "completed", "result": result}
     except Exception:
-        event(reason)
+        if reply["status"] == "unavailable":
+            rejected(reason)
+        else:
+            event(reason)
         # Even transport errors can include a credential-bearing URL.
         return reply

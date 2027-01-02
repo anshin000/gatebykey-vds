@@ -14,8 +14,8 @@ from uuid import UUID, uuid4
 
 from nacl.signing import VerifyKey
 
-from . import node, ledger
-from .diagnostics import event
+from . import node, ledger, usd
+from .diagnostics import event, rejected
 from .local_policy import check_profile
 from .provider_catalog import CATALOG, LIMIT, binding, check_box, signed_catalog
 from .policy import decode, require
@@ -74,6 +74,7 @@ def trust(home, key, args):
                                      args.catalog_key, signature.read(65))
         profile["provider_record"] = dict(catalog[profile["provider"]])
     check_profile(profile)
+    usd.consistent([*config["accounts"].values(), profile])
     if profile["operation"].endswith(".checkout"):
         from urllib.parse import urlsplit
         if len({urlsplit(profile[n]).hostname for n in ("success_url", "cancel_url", "callback_url")
@@ -222,6 +223,7 @@ def main():
     add.add_argument("--catalog-sha256", help="Operator-approved SHA-256 of exact catalog bytes")
     add.add_argument("sealed", type=Path, nargs="?", help="Optional sealed credential file")
     actions.add_parser("revoke").add_argument("account", type=UUID)
+    actions.add_parser("budget", help="Show local USD caps and remaining allowance").add_argument("account", type=UUID)
     pending = actions.add_parser("pending", help="List ambiguous results, including legacy records")
     pending.add_argument("--history", action="store_true")
     reconcile = actions.add_parser("reconcile", help="Record a decision after independent provider verification")
@@ -247,10 +249,14 @@ def main():
     if args.action == "check":
         check(home, public, archive=args.archive, reconciled=args.reconciled)
     elif args.action=="exchange":
-        raw=sys.stdin.buffer.read(98305)
-        require(0<len(raw)<=98304)
-        packet=decode(raw.decode("utf8"))
-        require(packet["job"]["operation"]=="media")
+        try:
+            raw=sys.stdin.buffer.read(98305)
+            require(0<len(raw)<=98304)
+            packet=decode(raw.decode("utf8"))
+            require(packet["job"]["operation"]=="media")
+        except (ValueError, KeyError, TypeError, RecursionError):
+            rejected("malformed_packet")
+            raise
         reply=node.deliver(packet,node.base_config(home),key)
         sys.stdout.buffer.write(encode(reply)+b"\n")
     elif args.action == "show":
@@ -272,6 +278,14 @@ def main():
             path.unlink(missing_ok=True)
         require(not any(path.exists() for path in paths))
         print("Local grant removed. Record the new grant digest and rotate provider credentials.")
+    elif args.action == "budget":
+        config = node.base_config(home)
+        require(config["node"] == public)
+        accounts = config["accounts"]
+        profile = accounts[str(args.account)]
+        with closing(sqlite3.connect(Path(config["state"]).as_uri() + "?mode=ro", uri=True)) as db:
+            db.execute("BEGIN")
+            print(json.dumps(usd.report(db, profile, accounts) if "usd_budget" in profile else None))
     elif args.action == "pending":
         print(json.dumps(ledger.report(home / "runtime/journal.db", args.history)))
     elif args.action == "reconcile":

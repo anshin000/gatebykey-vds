@@ -44,6 +44,14 @@ Yes. A leaked **provider key** can be used directly outside GateByKey. Rotate it
 
 The [example chat grant](gate_connector/chat.example.json) allows 20 attempts and at most 128 requested output tokens per call. Asking for 129 fails before dispatch and does not use a call. Those settings do not cap input costs or fix a currency amount. Use provider-side restrictions and independent alerts. See [quota tests](tests/test_controls.py) and [OpenAI key safety](https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety).
 
+### Can I cap spending on one application key?
+
+Yes. The [optional VDS budget](OPERATIONS.md#usd-budgets) covers a single request, rolling 24 hours, rolling 30 days or the life of the key on one node. All grants for the same application signer share those caps. Text chat uses your configured rates and the provider’s token counts. The provider’s invoice can differ. Keep independent provider controls in place.
+
+### Can I see denied requests?
+
+The [VDS rejection log](OPERATIONS.md#rejected-requests) gives a reason for each refusal. It omits prompts, keys, IDs and exception text. A rejection before dispatch leaves the call allowance intact. An uncertain provider result keeps the reservation. See [offline tests](tests/test_denial_log.py).
+
 ### Is the VDS unreachable once I close the ports?
 
 The connector polls over outbound HTTPS. After [lockdown](INSTALL.md#6-run-a-three-minute-firewall-trial), the [firewall](system/guard.nft) drops unsolicited inbound connections. It allows loopback, replies and necessary IPv6 discovery. Setup and pairing happen earlier. Keep the hosting console secure, patch the host and verify the rules after reboot. The outbound restrictions apply to the connector user.

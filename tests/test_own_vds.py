@@ -1,6 +1,8 @@
 """Only synthetic local inputs. These tests never register, start units or call a provider."""
 
 from io import BytesIO
+from contextlib import redirect_stdout
+from io import StringIO
 import os
 from pathlib import Path
 import subprocess
@@ -26,6 +28,50 @@ reply = chat.chat.completions.create(model="sample", messages=[], max_tokens=8)
 
 
 class RegistrationBoundaries(unittest.TestCase):
+    def test_usd_budget_installed_and_verified_without_registration(self):
+        from gate_connector import node, secure, selfhost
+        from gate_connector.provider_catalog import check_box
+        self.addCleanup(os.umask, os.umask(0o077))
+        with (tempfile.TemporaryDirectory() as tmp,
+              patch.object(Path, "home", return_value=Path(tmp).resolve()),
+              patch.object(vds_agent, "service"),
+              patch.object(vds_agent, "__loader__", SimpleNamespace(archive=Path(tmp) / "bundle")),
+              patch.object(vds_agent, "secret_file", return_value="sk-test-" + "x" * 25)):
+            path = Path(tmp).resolve() / "limits.json"
+            options = dict(usd_budget=dict(per_24h="2.50"),
+                           usd_rates=dict(sample=dict(input_per_million="1", output_per_million="5")))
+            path.write_text(json.dumps(options))
+            with self.assertRaises(free.Review):
+                free.budget_options(path, "missing")
+            fields = free.budget_options(path, "sample")
+            self.assertEqual(fields, options)
+            (Path(tmp) / "bundle").write_bytes(free.archive())
+            ident, account = uuid4().hex, str(uuid4())
+            root = Path.home() / ".gatebykey/nodes" / ident
+            root.mkdir(mode=0o700, parents=True)
+            key = node.SigningKey.generate()
+            signer = vds_agent.public(node.SigningKey.generate())
+            node.write(root / "node.key", key.encode())
+            node.write(root / "signer", signer.encode())
+            (root / "runtime").mkdir(mode=0o700)
+            node.initialize(root / "runtime/journal.db")
+            data = dict(id=ident, signer=signer, node=vds_agent.public(key), action="install",
+                        account=account, project=str(uuid4()), tenant="user-1", model="sample",
+                        max_tokens=8, max_calls=20, transfer="", nonce=uuid4().hex, **fields)
+            proof = vds_agent.run(data)
+            self.assertEqual(secure.verify(data["node"], "own-ready-v1", proof)["account"], account)
+            profile = node.base_config(root)["accounts"][account]
+            self.assertEqual(profile["usd_budget"], fields["usd_budget"])
+            box = secure.open_credentials(key, (root / (account + ".box")).read_bytes())
+            check_box(profile, box)
+            with self.assertRaises(ValueError):
+                check_box(dict(profile, usd_budget=dict(per_24h="500")), box)
+            with (patch.object(sys, "argv", ["selfhost", "--home", str(root), "budget", account]),
+                  redirect_stdout(StringIO()) as output):
+                selfhost.main()
+            self.assertEqual(json.loads(output.getvalue()),
+                             {"per_24h": {"limit": "2.500000", "remaining": "2.500000"}})
+
     def test_bootstrap_runs_the_transferred_zip_outside_the_checkout(self):
         # Use the actual SSH bootstrap protocol and a new HOME. Discarding an
         # absent binding is a successful local action without systemd or HTTP.

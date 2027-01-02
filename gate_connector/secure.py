@@ -7,7 +7,7 @@ from pathlib import Path
 from nacl.public import SealedBox
 from nacl.signing import VerifyKey
 
-from .diagnostics import event
+from .diagnostics import event, rejected
 from .provider_catalog import check_box
 from .policy import ID, PROFILES, decode, require
 
@@ -139,5 +139,8 @@ def execute_signed(packet, config, key, *, defer_completion=False):
         else:
             result = outcome
     except Exception:
-        event("signed_operation_rejected")
+        if result["status"] == "unavailable":
+            event("reply_sealing_failed")
+        else:
+            rejected("signed_operation_rejected" if config.get("accounts") else "grant_unavailable")
     return sign(key, "reply", {"approval": digest(packet.get("approval")), "result": result})

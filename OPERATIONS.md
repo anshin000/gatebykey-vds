@@ -47,6 +47,51 @@ python3 -IB /opt/gatebykey/netcheck.py verify
 * `relay_connection`, `relay_dns` and `relay_busy` retry polling with a bounded delay of 3–60 seconds. A refused enrollment, certificate failure or local configuration error requires operator review. Check ownership and paired files. Never disable TLS verification.
 * `credential_unavailable` occurs before reservation. `provider_result_unknown` and `journal_commit_unknown` require reconciliation. On journal errors stop processing and recover the original journal. Never create an empty one for an existing identity.
 
+### Rejected requests
+
+The VDS writes one line to stderr for each local refusal. For example, when the last call has already been reserved, the connector emits
+
+```json
+{"event": "request_rejected", "reason": "quota_exhausted"}
+```
+
+On a dedicated node run `journalctl -u gatebykey.service -o cat --grep=request_rejected`. For a user service run `journalctl --user -u 'gatebykey-*.service' -o cat --grep=request_rejected`. The journal supplies the timestamp and unit. Only the event name and an [allowlisted reason](gate_connector/diagnostics.py) enter the line. There is no actor identity, key, request ID, body, model, URL or exception text. The service manager controls retention and rate limiting. A broken log sink can lose events. Forward them independently if retention matters.
+
+Update alerts for `signed_operation_rejected`, `credential_unavailable`, `journal_unavailable`, `budget_missing_history` and `budget_exhausted` to read the **reason** on `request_rejected`. Wire statuses remain coarse. In particular, call and money limits both return `quota_exhausted`.
+
+* `malformed_packet`, `grant_unavailable`, `signed_operation_rejected` and `policy_denied` cover envelope, grant, signed intent and local input checks.
+* `conflict`, `duplicate_completed` and `duplicate_unknown` prevent another dispatch. A cached successful reply generates no rejection.
+* A pre-dispatch denial consumes no call or money. A provider timeout after dispatch is `provider_result_unknown`. Preserve the reservation. A rejected generation after the estimate call retains the existing reservation even though the paid submission was blocked.
+
+The log covers requests that reach this connector. Upstream rejections, human approvals and provider-side failures need separate records. Run [the offline denial tests](tests/test_denial_log.py) with `python3 -B -m unittest discover -s tests -p test_denial_log.py -v`.
+
+### USD budgets
+
+Budgets are opt-in. The internal key here is the **application signing key**. All its active grants in one node journal must have identical USD caps, even across providers. Different keys have separate balances. Multiple bearer tokens using one signer share its allowance. Independent VDS journals cannot enforce a global cap. Call limits remain per account.
+
+For text chat, put the following two fields into the [local grant](gate_connector/chat.example.json) before `trust`. For [Free registration](FREE.md), save this object as the file passed to `--usd-budget`. Replace the model and both synthetic rates with values you have verified. This example allows up to $0.10 per request, $2 over any 24 hours, $20 over any 30 days and $50 in total.
+
+```json
+{
+  "usd_budget": {"per_request": "0.10", "per_24h": "2", "per_30d": "20", "total": "50"},
+  "usd_rates": {
+    "replace-with-provider-model": {"input_per_million": "1.50", "output_per_million": "6"}
+  }
+}
+```
+
+Use at least one cap. Supply positive decimal strings in USD with up to six fractional digits. Every approved chat model needs its own input and output prices in USD per million tokens. A budgeted chat grant rejects vision. Rates come from the local grant and never from the agent request. Check prices regularly and re-authorize changed grants. Editing a policy in place can invalidate its credential binding.
+
+* **Text chat.** The node reserves twice the UTF-8 request size plus 2,048 units at the input rate and the requested maximum tokens at the output rate. It rounds the sum up to a microdollar. Completed calls use reported token counts at the configured rates. A timeout or incomplete commit keeps at least the reservation. `usd_estimate_exceeded` signals a higher metered amount and that amount counts toward further requests. Estimates cannot guarantee the provider’s invoice. Review special fees, tiers and provider-side limits.
+* **ContentGenerator.** Set only `usd_budget`. The node reserves the signed USD quote, checks a fresh estimate before submission and retains the existing credit limits. Higher reported credit usage increases the local estimate proportionally. Read-only operations still use the call quota.
+* **USD checkout.** Set only `usd_budget` alongside the existing payment controls and allow only `["USD"]`. The node counts the attempted order value. This does not measure processing fees or confirm payment. For other currencies use `max_total_minor` per currency. There is no currency conversion.
+
+Use the [console helper](#grants-orders-and-reconciliation) and run `node_admin budget ACCOUNT_UUID` to see the key’s configured limits and remaining USD. A result of `null` means the grant has no USD budget. The node records integer microdollars alongside the existing attempts in SQLite. Reservation and call accounting share one write transaction. Keep the whole journal through restore and rotation. A new signer gets a separate budget. Reissuing an account still preserves its call history.
+
+Reasons `usd_per_request`, `usd_per_24h`, `usd_per_30d` and `usd_total` identify the binding limit. `usd_history` blocks use when the clock moves behind a reservation or an active account has attempts with missing cost history. Check the clock and restore a complete backup. For previously unpriced grants, reconcile old usage and authorize a fresh account and signer with the remaining allowance. Never delete the journal to reset a limit.
+
+Run [the key budget tests](tests/test_usd_budget.py) with `python3 -B -m unittest discover -s tests -k usd -v` on Linux.
+
 ### What to check when an event appears
 
 Use the event code and local records. Keep request bodies, credentials and provider URLs out of logs.
