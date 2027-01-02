@@ -66,6 +66,8 @@
 !/examples/agent-policy/README.md
 !/examples/agent-policy/policy_demo.py
 !/examples/agent-policy/demo.gif
+!/examples/quota-race/
+!/examples/quota-race/README.md
 !/.github/workflows/mcp.yml
 !/integrations/
 !/integrations/mcp/

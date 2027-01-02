@@ -2,8 +2,10 @@
 import base64
 import json
 import sqlite3
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import closing
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -119,6 +121,48 @@ class Controls(unittest.TestCase):
         again = node.deliver(self.fixture(), self.cfg, self.node_key)
         self.assertEqual(again["data"]["result"]["status"], "quota_exhausted")
         self.send.assert_called_once()
+
+    def test_two_requests_for_last_slot(self):
+        """A competing request must lose the slot before the provider replies."""
+        packets = [self.fixture(), self.fixture()]
+        self.assertNotEqual(packets[0]["job"]["id"], packets[1]["job"]["id"])
+        start = threading.Barrier(3)  # two workers and the test thread
+        entered = threading.Event()
+        release = threading.Event()
+
+        def dispatch(*args):
+            entered.set()
+            if not release.wait(timeout=15):
+                raise AssertionError("Mock provider was never released")
+            return {"text": "fake-answer"}
+
+        def submit(packet):
+            start.wait(timeout=10)
+            reply = node.deliver(packet, self.cfg, self.node_key)
+            return secure.verify(self.public, "reply", reply)["result"]["status"]
+
+        def reservations():
+            with closing(sqlite3.connect(self.cfg["state"])) as db:
+                return db.execute("SELECT id, status FROM attempts").fetchall()
+
+        self.send.side_effect = dispatch
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            ids = {pool.submit(submit, p): p["job"]["id"] for p in packets}
+            try:
+                start.wait(timeout=10)
+                self.assertTrue(entered.wait(timeout=10), "Neither request reached the mock")
+                done, pending = wait(ids, timeout=5, return_when=FIRST_COMPLETED)
+                self.assertEqual(len(done), 1, "Expected one decision while the mock was paused")
+                rejected, = done
+                winner, = pending
+                self.assertEqual(rejected.result(), "quota_exhausted")
+                self.assertEqual(reservations(), [(ids[winner], "unknown")])
+            finally:
+                release.set()
+            self.assertEqual(winner.result(timeout=10), "completed")
+
+        self.send.assert_called_once()
+        self.assertEqual(reservations(), [(ids[winner], "completed")])
 
     def test_exact_token_limit_is_allowed(self):
         reply = node.deliver(self.fixture(max_tokens=16), self.cfg, self.node_key)

@@ -198,6 +198,8 @@ Git and Python 3.12+ are enough to prepare supported OpenAI / AsyncOpenAI text c
 
 [Reproduce these results with MCP or the LangChain tool adapter](examples/agent-policy/README.md). The example runs the node's real policy checks using synthetic signed requests and a mock provider. No account or VDS is required.
 
+[Race two requests for the last call](examples/quota-race/README.md). Pause the mock provider and check that the other request gets `quota_exhausted` before the first reply arrives.
+
 ## Connect your agent
 
 **Moving an existing app?** [Stage a Python chat migration with one prompt](integrations/migrate/README.md) from Claude Code, Codex or OpenClaw. The owner selects the deployment and authorizes one test call. The agent can start that migration and check the outcome without reading your key or editing your project.
